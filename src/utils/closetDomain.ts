@@ -2547,13 +2547,15 @@ function buildConsultationSummarySection(params: {
           .join('、')
       : 'なし';
 
+  const activeOfficeSingleShirts = activeSingleShirts.filter((s) => s.dressScore >= 3.0);
+
   const bottleneckOfficePants = officeEligiblePants
     .map((pantsItem) => {
       let officeRecCount = 0;
       let nonNgCount = 0;
       let ngCount = 0;
 
-      for (const shirt of activeSingleShirts) {
+      for (const shirt of activeOfficeSingleShirts) {
         const ngCheck = checkIsNgPair(shirt.id, pantsItem.id, activeItemMap, activeWifeNgPairs);
         if (ngCheck.isNg) {
           ngCount++;
@@ -2573,7 +2575,8 @@ function buildConsultationSummarySection(params: {
     .filter(
       (entry) =>
         entry.officeRecCount <= 3 ||
-        (activeSingleShirts.length > 0 && entry.ngCount / activeSingleShirts.length >= 0.4)
+        (activeOfficeSingleShirts.length > 0 &&
+          entry.ngCount / activeOfficeSingleShirts.length >= 0.4)
     )
     .sort((a, b) => {
       if (a.officeRecCount !== b.officeRecCount) return a.officeRecCount - b.officeRecCount;

@@ -4791,6 +4791,86 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   assert.ok(outerwearSummary.includes('1枚もの 9着 / 羽織り 1着'));
   assert.equal(outerwearSummary.includes('[S99]'), false, 'Outerwear must not be counted as bottleneck single-shirt');
 
+  // 相棒が少ない出社可能パンツ: ドレス度3.0未満の1枚ものは母集団・推奨数・非NG数・NG数・NG率分母から除外されること
+  const makeTestShirt = (id, dressScore, officeRecommendIds = [], ngIds = []) => ({
+    id,
+    category: 'shirt',
+    name: `テストトップス${id}`,
+    imageUrl: `/images/${id}.jpg`,
+    seasonSleeve: '長袖・通年',
+    dressScore,
+    comfortScore: 4.5,
+    officeRecommendIds,
+    remoteRecommendIds: [],
+    ngIds,
+    ngReason: ngIds.length > 0 ? 'テストNG' : 'なし',
+    notes: '',
+    color: '白',
+  });
+  const testOfficePants = {
+    id: 'P1',
+    category: 'pants',
+    name: 'テスト出社スラックス',
+    imageUrl: '/images/P1.jpg',
+    seasonSleeve: '通年',
+    dressScore: 4.0,
+    comfortScore: 4.0,
+    officeRecommendIds: [],
+    remoteRecommendIds: [],
+    ngIds: [],
+    ngReason: 'なし',
+    notes: '',
+    color: '濃紺',
+  };
+
+  // ケース1: ドレス度3.0未満の1枚ものがNGであっても、出社向け1枚もののNG率分母・NG数に含めない（誤検知しない）
+  const promptExcludeCasualNg = buildShoppingConsultationPrompt({
+    items: [
+      makeTestShirt('S1', 3.5, ['P1']),
+      makeTestShirt('S2', 3.5, ['P1']),
+      makeTestShirt('S3', 3.5, ['P1']),
+      makeTestShirt('S4', 3.5, ['P1']),
+      makeTestShirt('S5', 3.5, [], ['P1']),
+      // ドレス度3.0未満の1枚もの3着がすべてNGでも対象外（全1枚もので数えると4/8=50%だが、3.0以上のみなら1/5=20%）
+      makeTestShirt('S6', 2.0, [], ['P1']),
+      makeTestShirt('S7', 2.5, [], ['P1']),
+      makeTestShirt('S8', 2.0, [], ['P1']),
+      testOfficePants,
+    ],
+    wifeNgPairs: [],
+    todayStr: '2026-12-10',
+  });
+  const casualNgSummary = promptExcludeCasualNg.split('### 【事前集計サマリ】')[1].split('### 【主データ】')[0];
+  assert.ok(
+    casualNgSummary.includes('**相棒が少ない出社可能パンツ（1枚ものの出社推奨3着以下 または NG率40%以上）**: なし'),
+    'Casual tops (dressScore < 3.0) with NG must not inflate office pants NG rate'
+  );
+
+  // ケース2: ドレス度3.0未満の非NG・出社推奨1枚ものが混在しても、推奨数・非NG数・NG数・NG率分母に含めない
+  // 3.0以上7着中: 出社推奨4着(S1..S4)・NG3着(S5..S7) -> NG率 3/7 (42.9% >= 40%)
+  // 3.0未満2着(S8: officeRecommendIds=['P1'], S9: 非NG)を含めると分母9で 3/9=33.3% に薄まり誤って対象外になるのを防ぐ
+  const promptExcludeCasualDenominator = buildShoppingConsultationPrompt({
+    items: [
+      makeTestShirt('S1', 3.5, ['P1']),
+      makeTestShirt('S2', 3.5, ['P1']),
+      makeTestShirt('S3', 3.0, ['P1']),
+      makeTestShirt('S4', 3.0, ['P1']),
+      makeTestShirt('S5', 3.5, [], ['P1']),
+      makeTestShirt('S6', 3.0, [], ['P1']),
+      makeTestShirt('S7', 3.5, [], ['P1']),
+      makeTestShirt('S8', 2.5, ['P1']),
+      makeTestShirt('S9', 2.0, []),
+      testOfficePants,
+    ],
+    wifeNgPairs: [],
+    todayStr: '2026-12-10',
+  });
+  const casualDenomSummary = promptExcludeCasualDenominator.split('### 【事前集計サマリ】')[1].split('### 【主データ】')[0];
+  assert.ok(
+    casualDenomSummary.includes('[P1] テスト出社スラックス（ドレス度4 / 出社推奨1枚もの4着 / 非NG4着 / NG3着）'),
+    'Office pants bottleneck counts and NG-rate denominator must use only single-layer tops with dressScore >= 3.0'
+  );
+
   // 2. 片付けた服（archived: true）の分離と「出す」提案指示の検証
   const itemsWithArchived = rawClosetJson.items.map((item) => {
     if (item.id === 'P12') {
