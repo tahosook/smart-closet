@@ -4680,14 +4680,116 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   assert.ok(promptWithHistory.includes('出社推奨: P3, P9, P12'));
   assert.ok(promptWithHistory.includes('NG相手: P1, P5, P6, P8, P11（上下同系色の濃紺になり、作業着・パジャマ見えするため）'));
 
-  // (d) 奥様NGの注意喚起
+  // (d) 奥様NGの注意喚起（項目3: 通常提案では推薦しない／着用禁止ではない）
   assert.ok(promptWithHistory.includes('S2 × P8: 色合いが重たい'));
   assert.ok(promptWithHistory.includes('S1 × P12: シルエットがアンバランス'));
-  assert.ok(promptWithHistory.includes('おすすめから除外する注意喚起として扱ってください'));
+  assert.ok(promptWithHistory.includes('通常の提案ではこのペアを推薦しないでください'));
+  assert.ok(promptWithHistory.includes('服自体の着用や他アイテムとの活用を禁止するものではありません'));
 
   // (e) 片付けた服が0着の場合
   assert.ok(promptWithHistory.includes('【参考・別枠】現在片付けている服（全0着）'));
   assert.ok(promptWithHistory.includes('なし'));
+
+  // (f) 項目2〜8の必須ルール・指針・不変事項の検証
+  // 項目2: 手持ち3段階・トップス3.0以上・買い足し3.5以上
+  assert.ok(promptWithHistory.includes('ドレス度3.5以上＝優先'));
+  assert.ok(promptWithHistory.includes('3.0以上3.5未満＝出社可の次点'));
+  assert.ok(promptWithHistory.includes('3.0未満（スウェット・ジョガー系）＝出社除外'));
+  assert.ok(promptWithHistory.includes('トップスは「ドレス度3.0以上」を対象'));
+  assert.ok(promptWithHistory.includes('パンツ・トップスともにドレス度3.5以上を狙う'));
+
+  // 項目4: 判断の優先順位
+  const prioritySection = promptWithHistory.split('### 判断の優先順位')[1].split('### AIへの回答・相談指示')[0];
+  const idxWife = prioritySection.indexOf('奥様NG');
+  const idxRules = prioritySection.indexOf('スタイリング原則');
+  const idxItemNg = prioritySection.indexOf('個別NG');
+  const idxRec = prioritySection.indexOf('推奨相手');
+  const idxAi = prioritySection.indexOf('AI判断');
+  assert.ok(idxWife >= 0 && idxWife < idxRules && idxRules < idxItemNg && idxItemNg < idxRec && idxRec < idxAi, 'Judgment priority order must be strictly ordered');
+
+  // 項目5: 買い足し不要の許容
+  assert.ok(promptWithHistory.includes('今は買い足し不要'));
+
+  // 項目6: 着用回数の集計期間と「少ない＝不要」防止注意
+  assert.ok(promptWithHistory.includes('2026-10-30 〜 2026-11-01（記録3件：出社3件 / リモート・外出0件）'));
+  assert.ok(promptWithHistory.includes('着用回数が少ない＝不要'));
+
+  // 項目7: 対話の進め方（ユーザーメモ最優先・初回2〜3案・逆質問）
+  assert.ok(promptWithHistory.includes('ユーザーメモ最優先'));
+  assert.ok(promptWithHistory.includes('初回は2〜3案に絞る'));
+  assert.ok(promptWithHistory.includes('逆質問を添える'));
+
+  // 項目8: ID幻覚対策・不確かさ明記・ブランド価格抑制
+  assert.ok(promptWithHistory.includes('実在IDのみ使用'));
+  assert.ok(promptWithHistory.includes('不確かな情報の明示'));
+  assert.ok(promptWithHistory.includes('ブランド名・価格の抑制'));
+
+  // 変えてはいけないこと: 同系色ルール指定文面＋原則2〜4の維持＋パンツ側相性行の維持
+  assert.ok(promptWithHistory.includes('濃紺・インディゴ同士は絶対NG。他の同系色・近似トーンも原則として避ける（個別NGに従う）'));
+  assert.ok(promptWithHistory.includes('淡青×青デニムの禁止'));
+  assert.ok(promptWithHistory.includes('淡色×淡色の膨張禁止'));
+  assert.ok(promptWithHistory.includes('柄×柄の完全禁止'));
+  const pantsSectionWithHistory = promptWithHistory.split('【パンツ・ボトムス')[1].split('【注意喚起】')[0];
+  assert.ok(pantsSectionWithHistory.includes('出社推奨: S2, S3, S4, S5, S6, S7, S9'), 'Pants compatibility lines must be preserved');
+
+  // (g) 項目1: 日付・季節の自動挿入（春夏秋冬＋省略時）
+  const springPrompt = buildShoppingConsultationPrompt({ items: rawClosetJson.items, wifeNgPairs: [], todayStr: '2026-04-15' });
+  assert.ok(springPrompt.includes('2026-04-15（現在季節: 春）／ 対象季節の目安: 春〜初夏'));
+  const summerPrompt = buildShoppingConsultationPrompt({ items: rawClosetJson.items, wifeNgPairs: [], todayStr: '2026-07-20' });
+  assert.ok(summerPrompt.includes('2026-07-20（現在季節: 夏）／ 対象季節の目安: 夏〜初秋'));
+  const autumnPrompt = buildShoppingConsultationPrompt({ items: rawClosetJson.items, wifeNgPairs: [], todayStr: '2026-10-10' });
+  assert.ok(autumnPrompt.includes('2026-10-10（現在季節: 秋）／ 対象季節の目安: 秋〜冬'));
+  const winterPrompt = buildShoppingConsultationPrompt({ items: rawClosetJson.items, wifeNgPairs: [], todayStr: '2026-12-10' });
+  assert.ok(winterPrompt.includes('2026-12-10（現在季節: 冬）／ 対象季節の目安: 冬〜初春'));
+
+  // (h) 項目6: 履歴0件・1日のみのエッジケース
+  assert.ok(springPrompt.includes('着用履歴の集計期間: 記録なし（0件）'));
+  const singleDayPrompt = buildShoppingConsultationPrompt({
+    items: rawClosetJson.items,
+    wifeNgPairs: [],
+    wearHistory: [{ id: 'w_one', date: '2026-05-01', shirtId: 'S2', pantsId: 'P8', scene: 'remote', timestamp: 1000 }],
+    todayStr: '2026-05-02',
+  });
+  assert.ok(singleDayPrompt.includes('2026-05-01（記録1件：出社0件 / リモート・外出1件）'));
+
+  // (i) 項目9: 事前集計サマリ（構成・色分布・出社可パンツ色分布・袖丈分布・相棒不足・羽織り除外・wifeNgPairs減算）
+  const summaryInHistory = promptWithHistory.split('### 【事前集計サマリ】')[1].split('### 【主データ】')[0];
+  assert.ok(summaryInHistory.includes('現役トップス: 全9着（1枚もの 9着 / 羽織り 0着、うちドレス度3.0以上 9着）'));
+  assert.ok(summaryInHistory.includes('現役パンツ: 全15本（出社優先[ドレス度3.5以上] 6本 / 出社可・次点[3.0以上3.5未満] 0本 / 出社除外[3.0未満] 9本）'));
+  assert.ok(summaryInHistory.includes('出社可能パンツ（ドレス度3.0以上）: 濃紺: 3本、ミディアムグレー: 1本、グレージュ: 1本、オリーブ: 1本'));
+  assert.ok(summaryInHistory.includes('**現役トップスの袖丈・季節分布**: 長袖系 5着 / 七分袖系 2着 / 半袖系 2着'));
+  // 未マージでも mockWifeNgs (S1×P12, S2×P8) が反映され、S1の出社推奨はP3, P9の2本になる
+  assert.ok(summaryInHistory.includes('[S1] 濃インディゴ無地長袖シャツ（出社推奨2本 / 出社可非NG2本 / 全NG9本）'));
+  assert.ok(summaryInHistory.includes('**相棒が少ない出社可能パンツ（1枚ものの出社推奨3着以下 または NG率40%以上）**: なし'));
+
+  // 羽織りは「出社用パンツの相棒が少ない1枚ものトップス」に含まれないこと
+  const itemsWithOuterwear = [
+    ...rawClosetJson.items,
+    {
+      id: 'S99',
+      category: 'shirt',
+      name: 'テスト濃紺カーディガン',
+      imageUrl: '/images/S99.jpg',
+      seasonSleeve: '長袖・秋冬',
+      dressScore: 3.5,
+      comfortScore: 4.5,
+      officeRecommendIds: [],
+      remoteRecommendIds: [],
+      ngIds: [],
+      ngReason: 'なし',
+      notes: '羽織りテスト',
+      color: '濃紺',
+      isOuterwear: true,
+    },
+  ];
+  const promptWithOuterwearSummary = buildShoppingConsultationPrompt({
+    items: itemsWithOuterwear,
+    wifeNgPairs: [],
+    todayStr: '2026-12-10',
+  });
+  const outerwearSummary = promptWithOuterwearSummary.split('### 【事前集計サマリ】')[1].split('### 【主データ】')[0];
+  assert.ok(outerwearSummary.includes('1枚もの 9着 / 羽織り 1着'));
+  assert.equal(outerwearSummary.includes('[S99]'), false, 'Outerwear must not be counted as bottleneck single-shirt');
 
   // 2. 片付けた服（archived: true）の分離と「出す」提案指示の検証
   const itemsWithArchived = rawClosetJson.items.map((item) => {
