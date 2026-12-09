@@ -83,7 +83,10 @@ export const TodayView: React.FC = () => {
   const [zoomItemPair, setZoomItemPair] = useState<{ shirt: ClosetItem; pants: ClosetItem } | null>(
     null
   );
-  const [singleZoomItem, setSingleZoomItem] = useState<ClosetItem | null>(null);
+  const [fullscreenViewer, setFullscreenViewer] = useState<{
+    items: ClosetItem[];
+    currentItemId: string;
+  } | null>(null);
 
   const recommendationsRef = useRef<HTMLElement>(null);
   const shirtSectionRef = useRef<HTMLElement>(null);
@@ -214,6 +217,14 @@ export const TodayView: React.FC = () => {
   const totalHiddenTopCount = hiddenSingleShirts.length + hiddenOuterwearShirts.length;
   const canExpandAllMatchingTops =
     matchingSingleShirts.length > recommendedShirts.length || matchingOuterwearShirts.length > 0;
+  const allMatchingTops = useMemo(
+    () => [...matchingSingleShirts, ...matchingOuterwearShirts],
+    [matchingSingleShirts, matchingOuterwearShirts]
+  );
+  const allHiddenTops = useMemo(
+    () => [...hiddenSingleShirts, ...hiddenOuterwearShirts],
+    [hiddenSingleShirts, hiddenOuterwearShirts]
+  );
 
   const yesterdayWornOuterwearIds = useMemo(
     () => getYesterdayWornOuterwearIds(wearHistory),
@@ -340,6 +351,13 @@ export const TodayView: React.FC = () => {
     return itemMap.get(todayRecord.outerwearId);
   }, [zoomItemPair, todayRecord, itemMap]);
 
+  const pairZoomItems = useMemo(() => {
+    if (!zoomItemPair) return [];
+    return zoomOuterwear
+      ? [zoomItemPair.shirt, zoomItemPair.pants, zoomOuterwear]
+      : [zoomItemPair.shirt, zoomItemPair.pants];
+  }, [zoomItemPair, zoomOuterwear]);
+
   const handleRegisterWifeNg = (pantsItem: ClosetItem) => {
     registerWifeNg(selectedShirt.id, pantsItem.id);
     showToast(`🚨「${selectedShirt.name} × ${pantsItem.name}」を奥様NGに登録しました`);
@@ -362,13 +380,11 @@ export const TodayView: React.FC = () => {
     );
   }
 
-  const renderTopCard = (shirt: ClosetItem, muted = false) => {
+  const renderTopCard = (shirt: ClosetItem, zoomItems: ClosetItem[], muted = false) => {
     const isSelected = shirt.id === selectedShirt.id;
     return (
-      <button
+      <div
         key={shirt.id}
-        type="button"
-        onClick={() => handleSelectShirt(shirt.id)}
         className={`min-h-[44px] flex flex-col text-left p-1.5 rounded-xl border transition-all relative ${
           isSelected
             ? 'bg-blue-950/70 border-blue-500 ring-2 ring-blue-500/50 shadow-lg'
@@ -377,10 +393,37 @@ export const TodayView: React.FC = () => {
               : 'bg-slate-800/80 border-slate-700/60 hover:border-slate-600 hover:bg-slate-800'
         }`}
       >
-        <div className="aspect-square w-full rounded-lg overflow-hidden bg-slate-900">
-          <ItemImage item={shirt} className="w-full h-full" imgClassName="object-contain" />
+        <button
+          type="button"
+          onClick={() => handleSelectShirt(shirt.id)}
+          className="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          aria-pressed={isSelected}
+          aria-label={`${shirt.id} ${shirt.name} を選択`}
+        />
+        <div className="aspect-square w-full rounded-lg overflow-hidden bg-slate-900 relative">
+          <ItemImage
+            item={shirt}
+            className="w-full h-full pointer-events-none"
+            imgClassName="object-contain"
+          />
+          <button
+            type="button"
+            onClick={() =>
+              setFullscreenViewer({
+                items: zoomItems,
+                currentItemId: shirt.id,
+              })
+            }
+            className="absolute bottom-0 right-0 z-20 min-w-[44px] min-h-[44px] flex items-end justify-end p-1 group/zoom focus:outline-none"
+            title={`${shirt.id} ${shirt.name} の写真を拡大`}
+            aria-label={`${shirt.id} ${shirt.name} の写真を拡大`}
+          >
+            <span className="w-6 h-6 rounded-md bg-slate-900/85 border border-slate-600/60 text-slate-300 group-hover/zoom:text-white group-hover/zoom:bg-slate-800 group-focus-visible/zoom:ring-2 group-focus-visible/zoom:ring-blue-400 backdrop-blur-sm flex items-center justify-center shadow transition-colors">
+              <Maximize2 className="w-3.5 h-3.5" />
+            </span>
+          </button>
         </div>
-        <div className="mt-1 px-0.5">
+        <div className="mt-1 px-0.5 pointer-events-none">
           <div className="flex items-center justify-between">
             <span
               className={`text-[10px] font-bold ${muted ? 'text-slate-400' : 'text-blue-400'}`}
@@ -410,11 +453,11 @@ export const TodayView: React.FC = () => {
         </div>
 
         {isSelected && (
-          <div className="absolute top-1 right-1 bg-blue-600 text-white p-0.5 rounded-full shadow">
+          <div className="absolute top-1 right-1 z-20 bg-blue-600 text-white p-0.5 rounded-full shadow pointer-events-none">
             <Check className="w-3 h-3 stroke-[3]" />
           </div>
         )}
-      </button>
+      </div>
     );
   };
 
@@ -639,7 +682,7 @@ export const TodayView: React.FC = () => {
         {!showAllMatchingShirts ? (
           recommendedShirts.length > 0 ? (
             <div className="grid grid-cols-3 gap-2">
-              {recommendedShirts.map((shirt) => renderTopCard(shirt, false))}
+              {recommendedShirts.map((shirt) => renderTopCard(shirt, recommendedShirts, false))}
             </div>
           ) : (
             <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-400 text-center">
@@ -655,7 +698,7 @@ export const TodayView: React.FC = () => {
                   👔 1枚もの（気温適合 {matchingSingleShirts.length}着）
                 </div>
                 <div className="grid grid-cols-3 gap-2">
-                  {matchingSingleShirts.map((shirt) => renderTopCard(shirt, false))}
+                  {matchingSingleShirts.map((shirt) => renderTopCard(shirt, allMatchingTops, false))}
                 </div>
               </div>
             )}
@@ -672,7 +715,7 @@ export const TodayView: React.FC = () => {
                   </p>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
-                  {matchingOuterwearShirts.map((shirt) => renderTopCard(shirt, false))}
+                  {matchingOuterwearShirts.map((shirt) => renderTopCard(shirt, allMatchingTops, false))}
                 </div>
               </div>
             )}
@@ -734,7 +777,7 @@ export const TodayView: React.FC = () => {
                 </div>
                 {hiddenSingleShirts.length > 0 && (
                   <div className="grid grid-cols-3 gap-2">
-                    {hiddenSingleShirts.map((shirt) => renderTopCard(shirt, true))}
+                    {hiddenSingleShirts.map((shirt) => renderTopCard(shirt, allHiddenTops, true))}
                   </div>
                 )}
                 {hiddenOuterwearShirts.length > 0 && (
@@ -747,7 +790,7 @@ export const TodayView: React.FC = () => {
                       🧥 気温外の羽織りを主役トップスとして選ぶ（{hiddenOuterwearShirts.length}着）
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      {hiddenOuterwearShirts.map((shirt) => renderTopCard(shirt, true))}
+                      {hiddenOuterwearShirts.map((shirt) => renderTopCard(shirt, allHiddenTops, true))}
                     </div>
                   </div>
                 )}
@@ -1154,7 +1197,7 @@ export const TodayView: React.FC = () => {
             <button
               onClick={() => {
                 setZoomItemPair(null);
-                setSingleZoomItem(null);
+                setFullscreenViewer(null);
               }}
               className="absolute top-4 right-4 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-white rounded-full bg-slate-800 transition-colors"
               title="閉じる"
@@ -1174,7 +1217,12 @@ export const TodayView: React.FC = () => {
                 <div className="text-[10px] font-bold text-blue-400 mb-1">{zoomItemPair.shirt.id} (トップス)</div>
                 <button
                   type="button"
-                  onClick={() => setSingleZoomItem(zoomItemPair.shirt)}
+                  onClick={() =>
+                    setFullscreenViewer({
+                      items: pairZoomItems,
+                      currentItemId: zoomItemPair.shirt.id,
+                    })
+                  }
                   className="w-full h-36 sm:h-44 rounded-xl overflow-hidden bg-slate-950 mb-2 relative group cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 text-left"
                   title={`${zoomItemPair.shirt.id} ${zoomItemPair.shirt.name} を全画面で拡大`}
                   aria-label={`${zoomItemPair.shirt.id} ${zoomItemPair.shirt.name} を全画面で拡大`}
@@ -1209,7 +1257,12 @@ export const TodayView: React.FC = () => {
                 <div className="text-[10px] font-bold text-emerald-400 mb-1">{zoomItemPair.pants.id} (パンツ)</div>
                 <button
                   type="button"
-                  onClick={() => setSingleZoomItem(zoomItemPair.pants)}
+                  onClick={() =>
+                    setFullscreenViewer({
+                      items: pairZoomItems,
+                      currentItemId: zoomItemPair.pants.id,
+                    })
+                  }
                   className="w-full h-36 sm:h-44 rounded-xl overflow-hidden bg-slate-950 mb-2 relative group cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 text-left"
                   title={`${zoomItemPair.pants.id} ${zoomItemPair.pants.name} を全画面で拡大`}
                   aria-label={`${zoomItemPair.pants.id} ${zoomItemPair.pants.name} を全画面で拡大`}
@@ -1245,7 +1298,12 @@ export const TodayView: React.FC = () => {
                   <div className="text-[10px] font-bold text-amber-300 mb-1">{zoomOuterwear.id} (羽織り)</div>
                   <button
                     type="button"
-                    onClick={() => setSingleZoomItem(zoomOuterwear)}
+                    onClick={() =>
+                      setFullscreenViewer({
+                        items: pairZoomItems,
+                        currentItemId: zoomOuterwear.id,
+                      })
+                    }
                     className="w-full h-36 sm:h-44 rounded-xl overflow-hidden bg-slate-950 mb-2 relative group cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-500 text-left"
                     title={`${zoomOuterwear.id} ${zoomOuterwear.name} を全画面で拡大`}
                     aria-label={`${zoomOuterwear.id} ${zoomOuterwear.name} を全画面で拡大`}
@@ -1283,7 +1341,7 @@ export const TodayView: React.FC = () => {
               onClick={() => {
                 handleSelectWear(zoomItemPair.pants);
                 setZoomItemPair(null);
-                setSingleZoomItem(null);
+                setFullscreenViewer(null);
               }}
               className="w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-900/40 flex items-center justify-center gap-1.5 transition-colors"
             >
@@ -1294,26 +1352,15 @@ export const TodayView: React.FC = () => {
         </div>
       )}
 
-      {/* Single Item Fullscreen Zoom Overlay (Above Pair Modal) */}
-      {singleZoomItem && zoomItemPair && (
+      {/* Single Item Fullscreen Zoom Overlay */}
+      {fullscreenViewer && (
         <FullscreenPhotoViewer
-          items={
-            zoomOuterwear
-              ? [zoomItemPair.shirt, zoomItemPair.pants, zoomOuterwear]
-              : [zoomItemPair.shirt, zoomItemPair.pants]
+          items={fullscreenViewer.items}
+          currentItemId={fullscreenViewer.currentItemId}
+          onSelectItem={(id) =>
+            setFullscreenViewer((prev) => (prev ? { ...prev, currentItemId: id } : null))
           }
-          currentItemId={singleZoomItem.id}
-          onSelectItem={(id) => {
-            const target = [
-              zoomItemPair.shirt,
-              zoomItemPair.pants,
-              ...(zoomOuterwear ? [zoomOuterwear] : []),
-            ].find((item) => item.id === id);
-            if (target) {
-              setSingleZoomItem(target);
-            }
-          }}
-          onClose={() => setSingleZoomItem(null)}
+          onClose={() => setFullscreenViewer(null)}
           showDetailsFooter={false}
         />
       )}
