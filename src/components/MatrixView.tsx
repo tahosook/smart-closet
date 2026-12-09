@@ -3,8 +3,6 @@ import {
   Grid,
   X,
   Filter,
-  ChevronDown,
-  ChevronUp,
   Focus,
   Building2,
   ShieldAlert,
@@ -34,7 +32,6 @@ export const MatrixView: React.FC = () => {
 
   const [activeFilter, setActiveFilter] = useState<MatrixFilter>('all');
   const [selectedFocusItem, setSelectedFocusItem] = useState<ClosetItem | null>(null);
-  const [isTableExpanded, setIsTableExpanded] = useState(true);
   const [selectedPair, setSelectedPair] = useState<{
     shirt: ClosetItem;
     pants: ClosetItem;
@@ -441,14 +438,9 @@ export const MatrixView: React.FC = () => {
         </section>
       )}
 
-      {/* 第3層：全体マトリックス表（高密度表＋フィルター＋折りたたみ） */}
+      {/* 第3層：全体マトリックス表（高密度表＋フィルター、常時表示） */}
       <section className="bg-slate-850 border border-slate-700/80 rounded-2xl shadow-xl overflow-hidden">
-        {/* モバイル向け折りたたみトグルボタン */}
-        <button
-          type="button"
-          onClick={() => setIsTableExpanded(!isTableExpanded)}
-          className="w-full min-h-[44px] p-3.5 bg-slate-800 hover:bg-slate-750 flex items-center justify-between text-left transition-colors border-b border-slate-700/60"
-        >
+        <div className="w-full p-3.5 bg-slate-800 flex items-center justify-between text-left border-b border-slate-700/60">
           <div className="flex items-center gap-2">
             <Grid className="w-4 h-4 text-blue-400" />
             <span className="text-xs font-bold text-white">
@@ -458,14 +450,9 @@ export const MatrixView: React.FC = () => {
               {filteredShirts.length * filteredPants.length}セル
             </span>
           </div>
-          <div className="flex items-center gap-1 text-xs text-blue-400 font-semibold">
-            <span>{isTableExpanded ? '表を閉じる' : '表を展開する'}</span>
-            {isTableExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </div>
-        </button>
+        </div>
 
-        {isTableExpanded && (
-          <div className="p-3 space-y-3 animate-fade-in">
+        <div className="p-3 space-y-3 animate-fade-in">
             {/* 統一フィルターバー（表の上部に内包：分類と分析・季節条件を分離） */}
             <div className="space-y-2.5 p-2.5 bg-slate-900/60 border border-slate-800 rounded-xl">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
@@ -615,8 +602,7 @@ export const MatrixView: React.FC = () => {
                 </table>
               </div>
             )}
-          </div>
-        )}
+        </div>
       </section>
 
       {/* Selected Pair Preview Modal */}

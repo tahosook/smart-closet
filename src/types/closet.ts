@@ -481,6 +481,9 @@ export type {
   SelectRecommendedShirtsParams,
   RecommendedShirtScoredItem,
   RecommendedShirtsResult,
+  ShouldAutoOpenOuterwearPickerParams,
+  ResolveTodayTopSelectionParams,
+  TodayTopSelectionResult,
 } from '../utils/closetDomain';
 
 export {
@@ -489,6 +492,10 @@ export {
   isCollaredShirtTop,
   isTopMatchingScene,
   selectRecommendedShirtsForToday,
+  getAvailableOuterwearsForTop,
+  getYesterdayWornOuterwearIds,
+  shouldAutoOpenOuterwearPicker,
+  resolveTodayTopSelection,
 } from '../utils/closetDomain';
 
 
