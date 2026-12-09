@@ -3981,4 +3981,151 @@ export function resolveNextGalleryViewerItemId(
   return nextItems[nextIndex].id;
 }
 
+/**
+ * 選択中トップス（主役）の上に重ね着できる現役羽織り一覧を ID 昇順で返す純粋関数。
+ * 自動推薦・順位付けは行わず、常に固定順（ID昇順）を返す。
+ */
+export function getAvailableOuterwearsForTop(
+  shirts: ClosetItem[],
+  selectedTopId?: string
+): ClosetItem[] {
+  return shirts
+    .filter(
+      (item) =>
+        item.category === 'shirt' &&
+        !item.archived &&
+        Boolean(item.isOuterwear) &&
+        item.id !== selectedTopId
+    )
+    .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+}
+
+/**
+ * 直近着用日（昨日、または昨日記録がない場合は直近過去日）に着用された羽織りID集合を返す純粋関数。
+ * 主役または羽織り枠のどちらで着用された場合も対象とする。
+ */
+export function getYesterdayWornOuterwearIds(
+  wearHistory: WearRecord[],
+  todayStr: string = getTodayDateString()
+): Set<string> {
+  const yesterdayStr = getDayOffsetDateString(todayStr, -1);
+  const pastRecords = wearHistory
+    .filter((r) => r.date < todayStr)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const ids = new Set<string>();
+  if (pastRecords.length === 0) {
+    return ids;
+  }
+
+  const hasYesterdayRecord = pastRecords.some((r) => r.date === yesterdayStr);
+  const targetDate = hasYesterdayRecord ? yesterdayStr : pastRecords[0].date;
+
+  for (const record of pastRecords) {
+    if (record.date === targetDate) {
+      if (record.outerwearId) {
+        ids.add(record.outerwearId);
+      }
+      if (record.shirtId) {
+        ids.add(record.shirtId);
+      }
+    }
+  }
+  return ids;
+}
+
+export interface ShouldAutoOpenOuterwearPickerParams {
+  sleeveCategory: SleeveCategory;
+  selectedShirt?: ClosetItem;
+  currentOuterwearId?: string;
+  availableOuterwearCount: number;
+  isSameShirtAsToday: boolean;
+}
+
+/**
+ * パンツ決定直後に Step 3 羽織りピッカーを自動オープンすべきか判定する純粋関数。
+ * 1. 既存の最高気温20℃未満判定（sleeveCategory === 'long'）のみを使用
+ * 2. 主役トップスが1枚もの（!isOuterwear）であること
+ * 3. 当日羽織りが未選択かつ選択可能な現役羽織りが1着以上あること
+ * 4. 同一トップスでのパンツ再選択ではないこと（再決定時は自動再表示しない）
+ */
+export function shouldAutoOpenOuterwearPicker(
+  params: ShouldAutoOpenOuterwearPickerParams
+): boolean {
+  if (params.sleeveCategory !== 'long') return false;
+  if (!params.selectedShirt || params.selectedShirt.isOuterwear) return false;
+  if (params.currentOuterwearId) return false;
+  if (params.availableOuterwearCount <= 0) return false;
+  if (params.isSameShirtAsToday) return false;
+  return true;
+}
+
+export interface ResolveTodayTopSelectionParams {
+  shirts: ClosetItem[];
+  scene: SceneMode;
+  sleeveCategory: SleeveCategory;
+  wearHistory: WearRecord[];
+  currentSelectedId?: string;
+  todayStr?: string;
+}
+
+export interface TodayTopSelectionResult {
+  recommendedShirts: ClosetItem[];
+  matchingSingleShirts: ClosetItem[];
+  matchingOuterwearShirts: ClosetItem[];
+  hiddenSingleShirts: ClosetItem[];
+  hiddenOuterwearShirts: ClosetItem[];
+  nextSelectedShirtId?: string;
+}
+
+/**
+ * 朝モード Step 1 のトップス候補（1枚ものおすすめ・気温適合・気温外・羽織り主役ルート）と
+ * 条件変更時の選択維持・フォールバックを決定論的に解決する純粋関数。
+ * - 羽織りを主役トップスとして選択中にシーン（出社⇔外出）を切り替えても、気温条件を満たしていれば選択を維持する。
+ */
+export function resolveTodayTopSelection(
+  params: ResolveTodayTopSelectionParams
+): TodayTopSelectionResult {
+  const { shirts, scene, sleeveCategory, wearHistory, currentSelectedId, todayStr } = params;
+  const recs = selectRecommendedShirtsForToday({
+    shirts,
+    sleeveCategory,
+    scene,
+    wearHistory,
+    todayStr,
+    limit: 3,
+  });
+
+  const matchingSingleShirts = recs.scoredCandidates.map((c) => c.shirt);
+  const matchingOuterwearShirts = recs.matchingShirts
+    .filter((s) => Boolean(s.isOuterwear))
+    .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+
+  const hiddenSingleShirts = recs.hiddenShirts.filter(
+    (s) => !s.isOuterwear && isTopMatchingScene(s, scene)
+  );
+  const hiddenOuterwearShirts = recs.hiddenShirts
+    .filter((s) => Boolean(s.isOuterwear))
+    .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+
+  const population = [...matchingSingleShirts, ...matchingOuterwearShirts];
+  const isStillInPopulation = Boolean(
+    currentSelectedId && population.some((s) => s.id === currentSelectedId)
+  );
+
+  const nextSelectedShirtId = isStillInPopulation
+    ? currentSelectedId
+    : matchingSingleShirts[0]?.id ?? matchingOuterwearShirts[0]?.id ?? shirts[0]?.id;
+
+  return {
+    recommendedShirts: recs.recommendedShirts,
+    matchingSingleShirts,
+    matchingOuterwearShirts,
+    hiddenSingleShirts,
+    hiddenOuterwearShirts,
+    nextSelectedShirtId,
+  };
+}
+
+
 

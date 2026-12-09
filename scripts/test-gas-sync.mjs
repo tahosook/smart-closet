@@ -86,6 +86,10 @@ const {
   selectRecommendedShirtsForToday,
   buildClosetBackupData,
   validateClosetBackupData,
+  getAvailableOuterwearsForTop,
+  getYesterdayWornOuterwearIds,
+  shouldAutoOpenOuterwearPicker,
+  resolveTodayTopSelection,
 } = closetDomain;
 
 const imageProcessorTsPath = path.join(projectRoot, 'src/utils/imageProcessor.ts');
@@ -7237,6 +7241,250 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   }
 
   console.log('  ✅ Backup JSON export, restore, backward compatibility, sync tombstone clearance & validation verified');
+}
+
+// -------------------------------------------------------------
+// Test Case 40: 朝モード「羽織り」UXドメインロジック（ID昇順・昨日着用・自動オープン・羽織り主役維持）
+// -------------------------------------------------------------
+{
+  const singleOffice = {
+    id: 'S1',
+    category: 'shirt',
+    name: '濃紺長袖シャツ',
+    imageUrl: '/images/S1.jpg',
+    seasonSleeve: '長袖・通年',
+    dressScore: 4.0,
+    comfortScore: 3.5,
+    officeRecommendIds: ['P3'],
+    remoteRecommendIds: ['P3'],
+    ngIds: [],
+    ngReason: '',
+    notes: '',
+    isOuterwear: false,
+  };
+  const singleRemote = {
+    id: 'S2',
+    category: 'shirt',
+    name: '白無地長袖Tシャツ',
+    imageUrl: '/images/S2.jpg',
+    seasonSleeve: '長袖・通年',
+    dressScore: 2.5,
+    comfortScore: 4.5,
+    officeRecommendIds: [],
+    remoteRecommendIds: ['P2'],
+    ngIds: [],
+    ngReason: '',
+    notes: '',
+    isOuterwear: false,
+  };
+  const outerS12 = {
+    id: 'S12',
+    category: 'shirt',
+    name: 'グレーパーカー',
+    imageUrl: '/images/S12.jpg',
+    seasonSleeve: '長袖・春秋',
+    dressScore: 2.5,
+    comfortScore: 4.5,
+    officeRecommendIds: [],
+    remoteRecommendIds: ['P2'],
+    ngIds: [],
+    ngReason: '',
+    notes: '',
+    isOuterwear: true,
+  };
+  const outerS10 = {
+    id: 'S10',
+    category: 'shirt',
+    name: '濃紺カーディガン',
+    imageUrl: '/images/S10.jpg',
+    seasonSleeve: '長袖・秋冬',
+    dressScore: 3.5,
+    comfortScore: 4.0,
+    officeRecommendIds: ['P3'],
+    remoteRecommendIds: ['P2'],
+    ngIds: [],
+    ngReason: '',
+    notes: '',
+    isOuterwear: true,
+  };
+  const outerS11Archived = {
+    id: 'S11',
+    category: 'shirt',
+    name: '片付けた羽織り',
+    imageUrl: '/images/S11.jpg',
+    seasonSleeve: '長袖・冬',
+    dressScore: 3.0,
+    comfortScore: 4.0,
+    officeRecommendIds: [],
+    remoteRecommendIds: [],
+    ngIds: [],
+    ngReason: '',
+    notes: '',
+    isOuterwear: true,
+    archived: true,
+  };
+  const outerShort = {
+    id: 'S13',
+    category: 'shirt',
+    name: '薄手半袖カーデ',
+    imageUrl: '/images/S13.jpg',
+    seasonSleeve: '春夏・半袖',
+    dressScore: 3.0,
+    comfortScore: 4.0,
+    officeRecommendIds: [],
+    remoteRecommendIds: [],
+    ngIds: [],
+    ngReason: '',
+    notes: '',
+    isOuterwear: true,
+  };
+
+  const testShirts = [singleOffice, singleRemote, outerS12, outerS10, outerS11Archived, outerShort];
+
+  // 1. getAvailableOuterwearsForTop: 片付け除外・主役除外・ID昇順固定
+  const availForS1 = getAvailableOuterwearsForTop(testShirts, 'S1');
+  assert.deepEqual(
+    availForS1.map((s) => s.id),
+    ['S10', 'S12', 'S13'],
+    'Available outerwears must exclude archived items and sort ascending by ID'
+  );
+  const availWhenS10IsMain = getAvailableOuterwearsForTop(testShirts, 'S10');
+  assert.deepEqual(
+    availWhenS10IsMain.map((s) => s.id),
+    ['S12', 'S13'],
+    'Available outerwears must exclude the currently selected main top'
+  );
+
+  // 2. getYesterdayWornOuterwearIds: 昨日着用（または直近過去日）の判定
+  const historyWithYesterday = [
+    { id: 'w1', date: '2026-12-08', shirtId: 'S1', pantsId: 'P3', outerwearId: 'S10', scene: 'office', timestamp: 100 },
+    { id: 'w2', date: '2026-12-06', shirtId: 'S2', pantsId: 'P2', outerwearId: 'S12', scene: 'remote', timestamp: 90 },
+  ];
+  const yestIds = getYesterdayWornOuterwearIds(historyWithYesterday, '2026-12-09');
+  assert.equal(yestIds.has('S10'), true);
+  assert.equal(yestIds.has('S12'), false);
+
+  const historyFallbackLatest = [
+    { id: 'w3', date: '2026-12-07', shirtId: 'S12', pantsId: 'P2', scene: 'remote', timestamp: 80 },
+  ];
+  const fallbackIds = getYesterdayWornOuterwearIds(historyFallbackLatest, '2026-12-09');
+  assert.equal(fallbackIds.has('S12'), true, 'Fallback to latest past wear record date when yesterday has no record');
+
+  // 3. shouldAutoOpenOuterwearPicker: 自動オープン条件と抑止条件の網羅検証
+  assert.equal(
+    shouldAutoOpenOuterwearPicker({
+      sleeveCategory: 'long',
+      selectedShirt: singleOffice,
+      currentOuterwearId: undefined,
+      availableOuterwearCount: 2,
+      isSameShirtAsToday: false,
+    }),
+    true,
+    'Auto-opens on long sleeve (<20C) with single-piece top, no outerwear, first/changed shirt decision'
+  );
+  assert.equal(
+    shouldAutoOpenOuterwearPicker({
+      sleeveCategory: 'seven',
+      selectedShirt: singleOffice,
+      currentOuterwearId: undefined,
+      availableOuterwearCount: 2,
+      isSameShirtAsToday: false,
+    }),
+    false,
+    'Does NOT auto-open on seven/short sleeve (>=20C)'
+  );
+  assert.equal(
+    shouldAutoOpenOuterwearPicker({
+      sleeveCategory: 'long',
+      selectedShirt: outerS10,
+      currentOuterwearId: undefined,
+      availableOuterwearCount: 2,
+      isSameShirtAsToday: false,
+    }),
+    false,
+    'Does NOT auto-open when main top itself is outerwear'
+  );
+  assert.equal(
+    shouldAutoOpenOuterwearPicker({
+      sleeveCategory: 'long',
+      selectedShirt: singleOffice,
+      currentOuterwearId: undefined,
+      availableOuterwearCount: 2,
+      isSameShirtAsToday: true,
+    }),
+    false,
+    'Does NOT re-auto-open when only changing pants for the same main top'
+  );
+  assert.equal(
+    shouldAutoOpenOuterwearPicker({
+      sleeveCategory: 'long',
+      selectedShirt: singleOffice,
+      currentOuterwearId: 'S10',
+      availableOuterwearCount: 2,
+      isSameShirtAsToday: false,
+    }),
+    false,
+    'Does NOT auto-open when outerwear is already selected'
+  );
+  assert.equal(
+    shouldAutoOpenOuterwearPicker({
+      sleeveCategory: 'long',
+      selectedShirt: singleOffice,
+      currentOuterwearId: undefined,
+      availableOuterwearCount: 0,
+      isSameShirtAsToday: false,
+    }),
+    false,
+    'Does NOT auto-open when zero selectable outerwears exist'
+  );
+
+  // 4. resolveTodayTopSelection: 羽織り主役ルートの分類とシーン切替維持・袖丈変更フォールバック
+  const resOfficeLong = resolveTodayTopSelection({
+    shirts: testShirts,
+    scene: 'office',
+    sleeveCategory: 'long',
+    wearHistory: [],
+    currentSelectedId: 'S10',
+    todayStr: '2026-12-09',
+  });
+  assert.deepEqual(resOfficeLong.recommendedShirts.map((s) => s.id), ['S1']);
+  assert.deepEqual(resOfficeLong.matchingOuterwearShirts.map((s) => s.id), ['S10', 'S12']);
+  assert.deepEqual(resOfficeLong.hiddenOuterwearShirts.map((s) => s.id), ['S13']);
+  assert.equal(
+    resOfficeLong.nextSelectedShirtId,
+    'S10',
+    'Outerwear main top S10 remains selected in office long sleeve'
+  );
+
+  const resRemoteLong = resolveTodayTopSelection({
+    shirts: testShirts,
+    scene: 'remote',
+    sleeveCategory: 'long',
+    wearHistory: [],
+    currentSelectedId: 'S10',
+    todayStr: '2026-12-09',
+  });
+  assert.equal(
+    resRemoteLong.nextSelectedShirtId,
+    'S10',
+    'Outerwear main top S10 must stay selected across scene toggle (office <-> remote) while sleeve matches'
+  );
+
+  const resRemoteShort = resolveTodayTopSelection({
+    shirts: testShirts,
+    scene: 'remote',
+    sleeveCategory: 'short',
+    wearHistory: [],
+    currentSelectedId: 'S10',
+    todayStr: '2026-12-09',
+  });
+  assert.equal(
+    resRemoteShort.nextSelectedShirtId,
+    'S13',
+    'When outerwear main top leaves sleeve population, fallback moves to new population head'
+  );
+
+  console.log('  ✅ TodayView outerwear UX domain helpers verified');
 }
 
 console.log('🎉 All GAS backend & sync logic tests passed successfully!');
