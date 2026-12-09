@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
-import { Check, CheckCircle2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Check, CheckCircle2, Maximize2, X } from 'lucide-react';
 import { ClosetItem } from '../types/closet';
 import { ItemImage } from './ItemImage';
+import { FullscreenPhotoViewer } from './FullscreenPhotoViewer';
 
 export interface OuterwearPickerModalProps {
   isOpen: boolean;
@@ -28,16 +29,21 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
   yesterdayWornOuterwearIds,
   onSelectOuterwear,
 }) => {
+  const [previewOuterwearId, setPreviewOuterwearId] = useState<string | null>(null);
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setPreviewOuterwearId(null);
+      return;
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !previewOuterwearId) {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, previewOuterwearId]);
 
   if (!isOpen) return null;
 
@@ -46,6 +52,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
     : undefined;
 
   return (
+    <>
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm sm:p-4 animate-fade-in"
       onClick={onClose}
@@ -176,24 +183,40 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                 const isYesterdayWorn = yesterdayWornOuterwearIds.has(outer.id);
 
                 return (
-                  <button
+                  <div
                     key={outer.id}
-                    type="button"
-                    onClick={() => onSelectOuterwear(isSelected ? undefined : outer.id)}
                     className={`min-h-[44px] flex flex-col text-left p-1.5 rounded-xl border transition-all relative ${
                       isSelected
                         ? 'bg-amber-950/60 border-amber-500 ring-2 ring-amber-500/50 shadow-md'
                         : 'bg-slate-800/80 border-slate-700/60 hover:border-slate-600'
                     }`}
                   >
-                    <div className="aspect-square w-full rounded-lg overflow-hidden bg-slate-950">
+                    <button
+                      type="button"
+                      onClick={() => onSelectOuterwear(isSelected ? undefined : outer.id)}
+                      className="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                      aria-pressed={isSelected}
+                      aria-label={`${outer.id} ${outer.name} を${isSelected ? '解除' : '選択'}`}
+                    />
+                    <div className="aspect-square w-full rounded-lg overflow-hidden bg-slate-950 relative">
                       <ItemImage
                         item={outer}
-                        className="w-full h-full"
+                        className="w-full h-full pointer-events-none"
                         imgClassName="object-contain"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setPreviewOuterwearId(outer.id)}
+                        className="absolute bottom-0 right-0 z-20 min-w-[44px] min-h-[44px] flex items-end justify-end p-1 group/zoom focus:outline-none"
+                        title={`${outer.id} ${outer.name} の写真を拡大`}
+                        aria-label={`${outer.id} ${outer.name} の写真を拡大`}
+                      >
+                        <span className="w-6 h-6 rounded-md bg-slate-900/85 border border-slate-600/60 text-slate-300 group-hover/zoom:text-white group-hover/zoom:bg-slate-800 group-focus-visible/zoom:ring-2 group-focus-visible/zoom:ring-amber-400 backdrop-blur-sm flex items-center justify-center shadow transition-colors">
+                          <Maximize2 className="w-3.5 h-3.5" />
+                        </span>
+                      </button>
                     </div>
-                    <div className="mt-1 px-0.5 space-y-0.5">
+                    <div className="mt-1 px-0.5 space-y-0.5 pointer-events-none">
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-[10px] font-bold text-amber-400">{outer.id}</span>
                         <span className="text-[9px] text-slate-400 truncate max-w-[50px]">
@@ -214,11 +237,11 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                     </div>
 
                     {isSelected && (
-                      <div className="absolute top-1 right-1 bg-amber-500 text-slate-950 p-0.5 rounded-full shadow">
+                      <div className="absolute top-1 right-1 z-20 bg-amber-500 text-slate-950 p-0.5 rounded-full shadow pointer-events-none">
                         <Check className="w-3 h-3 stroke-[3]" />
                       </div>
                     )}
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -248,5 +271,16 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
         </div>
       </div>
     </div>
+
+    {previewOuterwearId && (
+      <FullscreenPhotoViewer
+        items={availableOuterwears}
+        currentItemId={previewOuterwearId}
+        onSelectItem={setPreviewOuterwearId}
+        onClose={() => setPreviewOuterwearId(null)}
+        showDetailsFooter={false}
+      />
+    )}
+    </>
   );
 };

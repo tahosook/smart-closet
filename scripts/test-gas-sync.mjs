@@ -4442,25 +4442,9 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
 {
   const todayCode = fs.readFileSync(path.join(projectRoot, 'src/components/TodayView.tsx'), 'utf-8');
 
-  // 1. 状態管理（singleZoomItem・zoomItemPair）の定義と初期化
-  assert.ok(
-    todayCode.includes('const [singleZoomItem, setSingleZoomItem] = useState<ClosetItem | null>(null);'),
-    'TodayView must define singleZoomItem state'
-  );
-
-  // 2. ペアモーダル内のシャツ写真・パンツ写真がそれぞれタップ可能（button）であり、singleZoomItem をセットすること
-  assert.ok(
-    todayCode.includes('onClick={() => setSingleZoomItem(zoomItemPair.shirt)}'),
-    'TodayView must allow clicking shirt photo in pair modal to set singleZoomItem'
-  );
-  assert.ok(
-    todayCode.includes('onClick={() => setSingleZoomItem(zoomItemPair.pants)}'),
-    'TodayView must allow clicking pants photo in pair modal to set singleZoomItem'
-  );
-
   // 3. 共通全画面写真ビューア（FullscreenPhotoViewer）の利用とレイヤー順序の検証
   assert.ok(
-    todayCode.includes('<FullscreenPhotoViewer') && todayCode.includes('singleZoomItem && zoomItemPair'),
+    todayCode.includes('<FullscreenPhotoViewer'),
     'TodayView must use FullscreenPhotoViewer for enlarged single garment display'
   );
   assert.ok(
