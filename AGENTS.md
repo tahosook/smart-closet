@@ -17,7 +17,7 @@ This file serves as the operational contract for AI agents (Antigravity, Codex, 
 - `src/data/`: Master database (`closet.json`).
 - `gas/`: Google Apps Script backend (`Code.gs` Single Source of Truth).
 - `functions/`: Cloudflare Pages Functions (`api/bootstrap-config.ts` runtime secret distribution).
-- `scripts/`: Verification & test suite (`validate-closet.mjs`, `test-gas-sync.mjs`, `sync-images.sh`).
+- `scripts/`: Verification & test suite (`validate-closet.mjs`, `ts-loader-register.mjs`, `ts-loader.mjs`, `tests/`, `test-gas-sync.mjs`, `sync-images.sh`).
 
 ### Task-Specific Knowledge Routers (Single Sources of Truth)
 - **Feature Map & Rebuild Rules:** Consult [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md) for feature inventory, homes, rebuild tiers, and unified vocabulary. **Before planning any feature addition, UI change, or restructuring (especially in /plan mode with Neon or other models), agents MUST FIRST READ [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md) to inspect existing homes, vocabulary, and shared components.** Completed phase records in `docs/FEATURE_MAP.md` (§5–§6) are frozen historical records; active specifications belong in §1–§4 and `docs/SPECIFICATION.md`, while future backlogs or deferred items belong in GitHub Issues/PRs rather than being mixed into specification docs.
