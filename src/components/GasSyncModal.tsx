@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Cloud,
@@ -21,13 +21,13 @@ import {
   Settings,
 } from 'lucide-react';
 import { useClosetStore, generateSecretToken } from '../hooks/useClosetStore';
+import { useCopyFeedback } from '../hooks/useCopyFeedback';
 import {
   clearLocalPhotoCache,
   inspectLocalPhotoStatus,
   runUnifiedSyncFlow,
   syncDriveImages,
 } from '../utils/imageSyncService';
-import { copyTextToClipboard, type CopyFeedbackStatus } from '../utils/clipboard';
 import GAS_SCRIPT_TEMPLATE from '../../gas/Code.gs?raw';
 
 interface GasSyncModalProps {
@@ -51,17 +51,8 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
   const [urlInput, setUrlInput] = useState(gasConfig.webAppUrl);
   const [tokenInput, setTokenInput] = useState(() => gasConfig.secretToken || '');
   const [autoSyncInput, setAutoSyncInput] = useState(gasConfig.autoSync);
-  const [copiedScriptStatus, setCopiedScriptStatus] = useState<CopyFeedbackStatus>('idle');
+  const { status: copiedScriptStatus, copy: copyScriptWithFeedback } = useCopyFeedback();
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const scriptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (scriptTimerRef.current) {
-        clearTimeout(scriptTimerRef.current);
-      }
-    };
-  }, []);
 
   // 折りたたみ制御（未連携時は接続設定を初期展開、連携済時はすべて折りたたむ）
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
@@ -276,15 +267,7 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
       '__SMART_CLOSET_SECRET_TOKEN__',
       finalToken
     );
-    const ok = await copyTextToClipboard(customizedScript);
-    if (scriptTimerRef.current) {
-      clearTimeout(scriptTimerRef.current);
-    }
-    setCopiedScriptStatus(ok ? 'success' : 'error');
-    scriptTimerRef.current = setTimeout(() => {
-      setCopiedScriptStatus('idle');
-      scriptTimerRef.current = null;
-    }, 3000);
+    await copyScriptWithFeedback(customizedScript);
   };
 
   const handleManualPull = async () => {
