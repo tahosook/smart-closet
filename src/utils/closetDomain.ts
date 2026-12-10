@@ -2225,7 +2225,15 @@ export interface FailedDriveUploadItem {
   itemId: string;
   label: string;
   failedAt?: number;
+  /** 単一登録で IndexedDB 本保存（saveImageBlob）自体が失敗した場合の復旧フラグ */
+  needsLocalSave?: boolean;
+  /** アイテム固有の退避領域（PENDING_RETRY_<ID>）の参照キー（共有下書きとは分離） */
+  pendingImageKey?: string;
+  /** 単一登録の本保存リトライ用 cropBox メタデータ（画像本体は localStorage に保存しない） */
+  cropBox?: GarmentCropBox;
 }
+
+const PENDING_RETRY_KEY_PREFIX = 'PENDING_RETRY_';
 
 /**
  * 失敗したドライブ画像アップロードリストを安全にパース・検証するヘルパー
@@ -2242,10 +2250,20 @@ export function parseFailedDriveUploads(rawJson: string | null): FailedDriveUplo
         const normId = item.itemId.trim().toUpperCase();
         if (!seenIds.has(normId)) {
           seenIds.add(normId);
+          const validCropBox = normalizeCropBox(item.cropBox);
+          const expectedKey = `${PENDING_RETRY_KEY_PREFIX}${normId}`;
+          const validPendingKey =
+            typeof item.pendingImageKey === 'string' &&
+            item.pendingImageKey.trim().toUpperCase() === expectedKey
+              ? expectedKey
+              : undefined;
           validList.push({
             itemId: normId,
             label: typeof item.label === 'string' && item.label.trim() ? item.label.trim() : '3:4正規化版',
             ...(typeof item.failedAt === 'number' ? { failedAt: item.failedAt } : {}),
+            ...(item.needsLocalSave === true ? { needsLocalSave: true } : {}),
+            ...(validPendingKey ? { pendingImageKey: validPendingKey } : {}),
+            ...(validCropBox ? { cropBox: validCropBox } : {}),
           });
         }
       }
@@ -2254,6 +2272,27 @@ export function parseFailedDriveUploads(rawJson: string | null): FailedDriveUplo
   } catch {
     return [];
   }
+}
+
+/**
+ * 既存の失敗リストと新規失敗項目を itemId（大文字正規化）基準でマージする純粋関数
+ */
+export function mergeFailedDriveUploads(
+  existing: FailedDriveUploadItem[],
+  incoming: FailedDriveUploadItem[]
+): FailedDriveUploadItem[] {
+  const mergedMap = new Map<string, FailedDriveUploadItem>();
+  for (const item of existing || []) {
+    if (!item || typeof item.itemId !== 'string' || !item.itemId.trim()) continue;
+    const normId = item.itemId.trim().toUpperCase();
+    mergedMap.set(normId, { ...item, itemId: normId });
+  }
+  for (const item of incoming || []) {
+    if (!item || typeof item.itemId !== 'string' || !item.itemId.trim()) continue;
+    const normId = item.itemId.trim().toUpperCase();
+    mergedMap.set(normId, { ...item, itemId: normId });
+  }
+  return Array.from(mergedMap.values());
 }
 
 /**
@@ -2291,40 +2330,95 @@ export interface RetryUploadResult {
   failedItemIds: string[];
   missingImageItemIds: string[];
   readErrorItemIds: string[];
+  locallySavedItemIds: string[];
+}
+
+export interface ProcessDriveRetryOptions {
+  recoverLocalImageFn?: (
+    item: FailedDriveUploadItem
+  ) => Promise<{ blob: Blob; dataUrl: string } | null>;
+  saveImageBlobFn?: (id: string, blob: Blob, updatedAt: number) => Promise<void>;
+  cleanupRecoveredImageFn?: (item: FailedDriveUploadItem) => Promise<void>;
+  hasDriveConfig?: boolean;
 }
 
 /**
  * Google ドライブ画像アップロード再試行の直列処理
- * - 各アイテムの画像は必ず IndexedDB（確定IDの個別3:4正規化画像）から取得する
- * - IndexedDB に個別画像が存在しない場合、複数着が写った元写真（previewDataUrl）へのフォールバックを
+ * - 通常（needsLocalSave !== true）の各アイテムの画像は必ず IndexedDB（STORE_IMAGES）から取得する
+ * - IndexedDB に個別画像が存在しない場合、needsLocalSave === true（単一登録の本保存失敗）のときに限り
+ *   recoverLocalImageFn + saveImageBlobFn で本保存を完了させてから Drive 送信へ進む
+ * - まとめ撮り等 needsLocalSave !== true のアイテムでは元写真（previewDataUrl）へのフォールバックを
  *   厳格に禁止し、画像取り違え（他人の服や複数着写真の誤アップロード）を防止する
- * - IndexedDB 読み出しや FileReader が reject した場合もアイテム単位で例外を捕捉し、
+ * - IndexedDB 読み出しや保存・送信が reject した場合もアイテム単位で例外を捕捉し、
  *   後続アイテムの処理や UI 状態復元を中断させない
  */
 export async function processDriveRetryUploads(
   items: FailedDriveUploadItem[],
   getImageDataUrlFn: (id: string) => Promise<string | null>,
-  uploadFn: (payload: { itemId: string; dataUrl: string }) => Promise<{ ok: boolean; error?: string }>
+  uploadFn: (payload: { itemId: string; dataUrl: string }) => Promise<{ ok: boolean; error?: string }>,
+  options?: ProcessDriveRetryOptions
 ): Promise<RetryUploadResult> {
   const succeededItemIds: string[] = [];
   const failedItemIds: string[] = [];
   const missingImageItemIds: string[] = [];
   const readErrorItemIds: string[] = [];
+  const locallySavedItemIds: string[] = [];
 
   for (const item of items) {
     let targetDataUrl: string | null = null;
+    let readErrored = false;
     try {
       targetDataUrl = await getImageDataUrlFn(item.itemId);
     } catch {
+      readErrored = true;
+    }
+
+    if (readErrored) {
       readErrorItemIds.push(item.itemId);
       failedItemIds.push(item.itemId);
       continue;
     }
 
     if (!targetDataUrl) {
-      missingImageItemIds.push(item.itemId);
-      failedItemIds.push(item.itemId);
-      continue;
+      if (item.needsLocalSave === true && options?.recoverLocalImageFn && options?.saveImageBlobFn) {
+        let recovered: { blob: Blob; dataUrl: string } | null = null;
+        try {
+          recovered = await options.recoverLocalImageFn(item);
+        } catch {
+          readErrorItemIds.push(item.itemId);
+          failedItemIds.push(item.itemId);
+          continue;
+        }
+
+        if (!recovered) {
+          missingImageItemIds.push(item.itemId);
+          failedItemIds.push(item.itemId);
+          continue;
+        }
+
+        try {
+          await options.saveImageBlobFn(item.itemId, recovered.blob, Date.now());
+          locallySavedItemIds.push(item.itemId);
+          targetDataUrl = recovered.dataUrl;
+          try {
+            await options.cleanupRecoveredImageFn?.(item);
+          } catch {
+            // 退避領域の後処理失敗は本保存済み・送信可否に影響させない
+          }
+        } catch {
+          failedItemIds.push(item.itemId);
+          continue;
+        }
+
+        if (options.hasDriveConfig === false) {
+          succeededItemIds.push(item.itemId);
+          continue;
+        }
+      } else {
+        missingImageItemIds.push(item.itemId);
+        failedItemIds.push(item.itemId);
+        continue;
+      }
     }
 
     try {
@@ -2344,6 +2438,7 @@ export async function processDriveRetryUploads(
     failedItemIds,
     missingImageItemIds,
     readErrorItemIds,
+    locallySavedItemIds,
   };
 }
 

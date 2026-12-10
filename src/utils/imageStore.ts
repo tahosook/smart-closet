@@ -408,3 +408,88 @@ export async function clearDraftImage(): Promise<void> {
     tx.onerror = () => reject(tx.error);
   });
 }
+
+// ----------------------------------------------------
+// アイテム単位の本保存リトライ用退避ストレージ (smart_closet_draft_db 内で共有下書きキーと物理分離)
+// ----------------------------------------------------
+
+const PENDING_RETRY_KEY_PREFIX = 'PENDING_RETRY_';
+
+export interface PendingRetryImageData {
+  itemId: string;
+  blob: Blob;
+  dataUrl: string;
+  savedAt: number;
+}
+
+export function getPendingRetryImageKey(itemId: string): string {
+  return `${PENDING_RETRY_KEY_PREFIX}${itemId.trim().toUpperCase()}`;
+}
+
+/**
+ * 単一登録で IndexedDB 本保存（STORE_IMAGES）に失敗した画像をアイテム固有キーへ退避する
+ * - 共有の下書きキー（CURRENT_DRAFT）とは別キーで保持するため、別の服の写真を選択しても上書きされない
+ */
+export async function savePendingRetryImage(
+  itemId: string,
+  blob: Blob,
+  dataUrl: string
+): Promise<string> {
+  const normId = itemId.trim().toUpperCase();
+  const key = getPendingRetryImageKey(normId);
+  const db = await getDraftDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_DRAFT, 'readwrite');
+    const store = tx.objectStore(STORE_DRAFT);
+    const data: PendingRetryImageData = {
+      itemId: normId,
+      blob,
+      dataUrl,
+      savedAt: Date.now(),
+    };
+    store.put(data, key);
+
+    tx.oncomplete = () => resolve(key);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/**
+ * アイテム固有キー（PENDING_RETRY_<ID>）に退避されたリトライ用画像を取得する
+ */
+export async function getPendingRetryImage(
+  itemIdOrKey: string
+): Promise<PendingRetryImageData | null> {
+  const trimmed = itemIdOrKey.trim();
+  const key = trimmed.toUpperCase().startsWith(PENDING_RETRY_KEY_PREFIX)
+    ? `${PENDING_RETRY_KEY_PREFIX}${trimmed.slice(PENDING_RETRY_KEY_PREFIX.length).toUpperCase()}`
+    : getPendingRetryImageKey(trimmed);
+  const db = await getDraftDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_DRAFT, 'readonly');
+    const store = tx.objectStore(STORE_DRAFT);
+    const request = store.get(key);
+
+    request.onsuccess = () => resolve((request.result as PendingRetryImageData) || null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/**
+ * 本保存リトライ完了後にアイテム固有の退避画像を削除する
+ */
+export async function deletePendingRetryImage(itemIdOrKey: string): Promise<void> {
+  const trimmed = itemIdOrKey.trim();
+  const key = trimmed.toUpperCase().startsWith(PENDING_RETRY_KEY_PREFIX)
+    ? `${PENDING_RETRY_KEY_PREFIX}${trimmed.slice(PENDING_RETRY_KEY_PREFIX.length).toUpperCase()}`
+    : getPendingRetryImageKey(trimmed);
+  const db = await getDraftDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_DRAFT, 'readwrite');
+    const store = tx.objectStore(STORE_DRAFT);
+    store.delete(key);
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}

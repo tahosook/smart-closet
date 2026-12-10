@@ -45,6 +45,7 @@ import {
   assignSequentialIdsForBatch,
   validateSingleClosetItem,
   parseSyncInputJson,
+  mergeFailedDriveUploads,
   copyTextToClipboard,
   CopyFeedbackStatus,
   buildShoppingConsultationPrompt,
@@ -55,6 +56,9 @@ import {
   clearDraftImage,
   saveImageBlob,
   getImageDataUrl,
+  savePendingRetryImage,
+  getPendingRetryImage,
+  deletePendingRetryImage,
 } from '../utils/imageStore';
 import {
   processGarmentImage,
@@ -169,6 +173,7 @@ export const AiSyncView: React.FC = () => {
   const [applySmartCrop, setApplySmartCrop] = useState<boolean>(true);
   const [normalizedPreviewUrl, setNormalizedPreviewUrl] = useState<string | null>(null);
   const [isCategorySwitched, setIsCategorySwitched] = useState(false);
+  const [isApplyingSingle, setIsApplyingSingle] = useState(false);
 
   // Step 3: Batch garments drafts & toggles (Batch mode)
   const [draftBatchGarments, setDraftBatchGarments] = useState<BatchGarmentDraftItem[] | null>(null);
@@ -282,31 +287,65 @@ export const AiSyncView: React.FC = () => {
     }
   };
 
-  // 修正1: Google ドライブへの画像アップロードのみを再試行するハンドラー（二重登録防止・IndexedDBから画像再構成・元写真誤フォールバック防止）
+  // 修正1: Google ドライブへの画像アップロード・端末本保存を再試行するハンドラー（二重登録防止・IndexedDB本保存完了後にDrive送信）
   const handleRetryDriveUploads = async () => {
-    if (failedDriveUploads.length === 0 || !gasConfig.webAppUrl) return;
+    const hasLocalSavePending = failedDriveUploads.some((item) => item.needsLocalSave === true);
+    if (failedDriveUploads.length === 0 || (!gasConfig.webAppUrl && !hasLocalSavePending)) return;
     setIsRetryingDriveUploads(true);
     setImageUploadStatus({
       type: 'uploading',
-      text: `Google ドライブへ未完了画像（${failedDriveUploads.length}着）を再アップロード中...`,
+      text: hasLocalSavePending
+        ? `未完了画像（${failedDriveUploads.length}着）の端末本保存・ドライブ送信を再試行中...`
+        : `Google ドライブへ未完了画像（${failedDriveUploads.length}着）を再アップロード中...`,
     });
 
     try {
+      const hasDriveConfig = Boolean(gasConfig.webAppUrl);
       const result = await processDriveRetryUploads(
         failedDriveUploads,
         getImageDataUrl,
-        (payload) =>
-          uploadImageToGas({
+        async (payload) => {
+          if (!gasConfig.webAppUrl) {
+            return { ok: false, error: 'GAS URL が未設定です' };
+          }
+          return uploadImageToGas({
             webAppUrl: gasConfig.webAppUrl,
             secretToken: gasConfig.secretToken,
             itemId: payload.itemId,
             dataUrl: payload.dataUrl,
-          })
+          });
+        },
+        {
+          hasDriveConfig,
+          saveImageBlobFn: saveImageBlob,
+          recoverLocalImageFn: async (item) => {
+            // 共有下書き（CURRENT_DRAFT / currentBlob / previewDataUrl）は他アイテムの写真で
+            // 上書きされている可能性があるため一切参照せず、アイテム固有の退避領域のみを参照する
+            const staged = await getPendingRetryImage(item.pendingImageKey || item.itemId);
+            if (!staged?.blob || !staged?.dataUrl) {
+              return null;
+            }
+            return { blob: staged.blob, dataUrl: staged.dataUrl };
+          },
+          cleanupRecoveredImageFn: async (item) => {
+            await deletePendingRetryImage(item.pendingImageKey || item.itemId);
+          },
+        }
       );
 
-      const stillFailed = failedDriveUploads.filter((item) =>
-        result.failedItemIds.includes(item.itemId)
-      );
+      const locallySavedSet = new Set(result.locallySavedItemIds);
+      const stillFailed = failedDriveUploads
+        .filter((item) => result.failedItemIds.includes(item.itemId))
+        .map((item): FailedDriveUploadItem => {
+          if (!locallySavedSet.has(item.itemId)) return item;
+          const {
+            needsLocalSave: _removedFlag,
+            pendingImageKey: _removedKey,
+            cropBox: _removedCrop,
+            ...rest
+          } = item;
+          return rest;
+        });
 
       setFailedDriveUploads(stillFailed);
       if (typeof window !== 'undefined' && window.localStorage) {
@@ -316,17 +355,10 @@ export const AiSyncView: React.FC = () => {
       if (stillFailed.length === 0) {
         setImageUploadStatus({
           type: 'success',
-          text: `Google ドライブへ未完了画像の再アップロードが全着完了しました！（${result.succeededItemIds.length}着成功）`,
+          text: hasDriveConfig
+            ? `Google ドライブへ未完了画像の再アップロードが全着完了しました！（${result.succeededItemIds.length}着成功）`
+            : `端末内 IndexedDB への未完了画像の保存が完了しました！（${result.succeededItemIds.length}着成功）`,
         });
-        // 未完了画像がなく、かつ未適用の下書きが残っていなければ下書き写真をクリア
-        if (!draftBatchGarments || draftBatchGarments.length === 0) {
-          await clearDraftImage();
-          setCurrentBlob(null);
-          setPreviewDataUrl(null);
-          setNormalizedPreviewUrl(null);
-          setBatchNormalizedPreviews([]);
-          setIsDraftRestored(false);
-        }
         triggerBackgroundPush();
       } else {
         const errorNotes: string[] = [];
@@ -336,20 +368,23 @@ export const AiSyncView: React.FC = () => {
         if (result.readErrorItemIds && result.readErrorItemIds.length > 0) {
           errorNotes.push(`※${result.readErrorItemIds.join(', ')} は画像読み出しでエラーが発生しました`);
         }
+        const hasPendingLocalSaveInFailed = stillFailed.some((item) => item.needsLocalSave === true);
         const detailMsg =
           errorNotes.length > 0
             ? `（${errorNotes.join(' / ')}）`
-            : '（端末内 IndexedDB には保存済みです）';
+            : hasPendingLocalSaveInFailed
+              ? '（端末内 IndexedDB への本保存が完了していません。下書き写真から再度お試しください）'
+              : '（端末内 IndexedDB には保存済みです）';
         setImageUploadStatus({
           type: 'error',
-          text: `ドライブ保存再試行: ${result.succeededItemIds.length}着成功 / ${stillFailed.length}着失敗${detailMsg}`,
+          text: `画像再試行: ${result.succeededItemIds.length}着成功 / ${stillFailed.length}着失敗${detailMsg}`,
         });
       }
     } catch (e) {
       console.error('Failed to retry drive uploads:', e);
       setImageUploadStatus({
         type: 'error',
-        text: 'Google ドライブへの再アップロード中に予期せぬエラーが発生しました。',
+        text: '画像の再保存・再アップロード中に予期せぬエラーが発生しました。',
       });
     } finally {
       setIsRetryingDriveUploads(false);
@@ -830,8 +865,19 @@ ${wifeNgSummary}
     triggerCopyFeedback(setCopiedConsultPromptStatus, consultPromptTimerRef, ok);
   };
 
+  // 失敗した Drive アップロード項目を重複なく永続化する共通ヘルパー（単一登録・まとめ撮り共通）
+  const recordFailedDriveUploads = (newFailedUploads: FailedDriveUploadItem[]) => {
+    if (newFailedUploads.length === 0) return;
+    const updatedFailed = mergeFailedDriveUploads(failedDriveUploads, newFailedUploads);
+    setFailedDriveUploads(updatedFailed);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      saveFailedDriveUploadsToStorage(window.localStorage, updatedFailed);
+    }
+  };
+
   // Step 3: JSON適用・自動マージ・写真の本保存・下書き消去・GASアップロード連動
   const handleApplyJson = async () => {
+    if (isApplyingSingle) return;
     setImportStatus(null);
     const parseRes = parseSyncInputJson(jsonInput, mergedClosetData.items);
 
@@ -844,28 +890,30 @@ ${wifeNgSummary}
       return;
     }
 
-    // 微調整中の draftEditItem を採用
-    const candidateItem = draftEditItem ? { ...draftEditItem } : { ...parseRes.item };
+    setIsApplyingSingle(true);
+    try {
+      // 微調整中の draftEditItem を採用
+      const candidateItem = draftEditItem ? { ...draftEditItem } : { ...parseRes.item };
 
-    // 寸法値の健全化（10〜200cmの範囲外があれば除去・0.5cm刻み正規化）
-    candidateItem.measurements = validateGarmentMeasurements(
-      candidateItem.measurements,
-      candidateItem.category
-    );
+      // 寸法値の健全化（10〜200cmの範囲外があれば除去・0.5cm刻み正規化）
+      candidateItem.measurements = validateGarmentMeasurements(
+        candidateItem.measurements,
+        candidateItem.category
+      );
 
-    // cropBox は画像切り抜き用メタデータのため、アイテムスキーマから除去
-    delete (candidateItem as any).cropBox;
+      // cropBox は画像切り抜き用メタデータのため、アイテムスキーマから除去
+      delete (candidateItem as any).cropBox;
 
-    const jsonString = JSON.stringify(candidateItem);
-    const res = importCustomData(jsonString);
+      const jsonString = JSON.stringify(candidateItem);
+      const res = importCustomData(jsonString);
 
-    if (res.success) {
-      const addedItem = res.addedItem;
-      let extraMsg = '';
+      if (res.success) {
+        const addedItem = res.addedItem;
+        let extraMsg = '';
+        let shouldPreservePhoto = false;
 
-      // 写真の下書き本保存・3:4正規化・GASアップロード・下書き消去
-      if (currentBlob && addedItem) {
-        try {
+        // 写真の下書き本保存・3:4正規化・GASアップロード・下書き消去
+        if (currentBlob && addedItem) {
           const effectiveCropBox =
             applySmartCrop && draftCropBox && normalizeCropBox(draftCropBox) ? draftCropBox : null;
           let finalBlob = currentBlob;
@@ -888,79 +936,148 @@ ${wifeNgSummary}
             }
           }
 
-          // 1. 確定したIDで画像を本保存ストアへ永続化 (0ms)
-          await saveImageBlob(addedItem.id, finalBlob, Date.now());
-
-          // 2. 専用下書き枠を消去（中断ゴミの蓄積防止）
-          await clearDraftImage();
-
           const label = isNormalized ? '3:4正規化版' : '元画像フォールバック';
+          let localSaveOk = false;
 
-          // 3. GAS 設定がある場合は Google ドライブ正本フォルダへ自動アップロード
-          if (gasConfig.webAppUrl && finalDataUrl) {
-            setImageUploadStatus({
-              type: 'uploading',
-              text: `Google ドライブへ「${addedItem.id}.jpg（${label}）」を自動アップロード中...`,
-            });
-            uploadImageToGas({
-              webAppUrl: gasConfig.webAppUrl,
-              secretToken: gasConfig.secretToken,
-              itemId: addedItem.id,
-              dataUrl: finalDataUrl,
-            }).then((uploadRes) => {
-              if (uploadRes.ok) {
-                setImageUploadStatus({
-                  type: 'success',
-                  text: `Google ドライブへ「${addedItem.id}.jpg（${label}）」として自動保存しました！`,
+          try {
+            // 1. 確定したIDで画像を本保存ストア（IndexedDB）へ永続化 (0ms)
+            await saveImageBlob(addedItem.id, finalBlob, Date.now());
+            localSaveOk = true;
+          } catch (saveErr: unknown) {
+            console.error('Failed to save image blob to IndexedDB:', saveErr);
+            let stagedKey: string | null = null;
+            if (finalDataUrl) {
+              try {
+                stagedKey = await savePendingRetryImage(addedItem.id, finalBlob, finalDataUrl);
+              } catch (stageErr: unknown) {
+                console.error('Failed to stage pending retry image:', stageErr);
+              }
+            }
+
+            if (stagedKey) {
+              recordFailedDriveUploads([
+                {
+                  itemId: addedItem.id,
+                  label,
+                  failedAt: Date.now(),
+                  needsLocalSave: true,
+                  pendingImageKey: stagedKey,
+                },
+              ]);
+              try {
+                await clearDraftImage();
+              } catch (clearErr: unknown) {
+                console.warn('Failed to clear draft image after staging:', clearErr);
+              }
+              setImageUploadStatus({
+                type: 'error',
+                text: '端末内 IndexedDB への本保存に失敗したため、アイテム専用領域へ画像を退避しました（下のボタンから本保存・送信を再試行できます）。',
+              });
+              extraMsg =
+                '（※端末内 IndexedDB への本保存に失敗したため、画像を専用退避領域へ保持しました。下の「失敗した画像のみ再試行」から本保存と送信を再試行できます）';
+            } else {
+              shouldPreservePhoto = true;
+              setImageUploadStatus({
+                type: 'error',
+                text: '端末内 IndexedDB への画像保存に失敗しました（下書き写真は保持されています）。',
+              });
+              extraMsg = '（※端末内への画像保存に失敗しました）';
+            }
+          }
+
+          if (localSaveOk) {
+            // 2. GAS 設定がある場合は Google ドライブ正本フォルダへ自動アップロード
+            if (gasConfig.webAppUrl && finalDataUrl) {
+              setImageUploadStatus({
+                type: 'uploading',
+                text: `Google ドライブへ「${addedItem.id}.jpg（${label}）」を自動アップロード中...`,
+              });
+              try {
+                const uploadRes = await uploadImageToGas({
+                  webAppUrl: gasConfig.webAppUrl,
+                  secretToken: gasConfig.secretToken,
+                  itemId: addedItem.id,
+                  dataUrl: finalDataUrl,
                 });
-              } else {
+                if (uploadRes.ok) {
+                  setImageUploadStatus({
+                    type: 'success',
+                    text: `Google ドライブへ「${addedItem.id}.jpg（${label}）」として自動保存しました！`,
+                  });
+                  extraMsg = isNormalized
+                    ? '（Google ドライブへ3:4正規化画像を自動保存しました）'
+                    : '（※画像正規化に失敗したため、Google ドライブへ元画像を自動保存しました）';
+                } else {
+                  recordFailedDriveUploads([
+                    { itemId: addedItem.id, label, failedAt: Date.now() },
+                  ]);
+                  setImageUploadStatus({
+                    type: 'error',
+                    text: `ドライブ保存エラー: ${uploadRes.error || '通信エラー'}（端末内 IndexedDB には保存済みです。下のボタンから画像のみ再試行できます）`,
+                  });
+                  extraMsg =
+                    '（※Google ドライブへの画像アップロードに失敗しました。下の「失敗した画像のみ再試行」から画像のみ再送信できます）';
+                }
+              } catch (uploadErr: unknown) {
+                const errMsg = uploadErr instanceof Error ? uploadErr.message : '通信エラー';
+                recordFailedDriveUploads([
+                  { itemId: addedItem.id, label, failedAt: Date.now() },
+                ]);
                 setImageUploadStatus({
                   type: 'error',
-                  text: `ドライブ保存エラー: ${uploadRes.error || '通信エラー'}（端末内には保存済みです）`,
+                  text: `ドライブ保存エラー: ${errMsg}（端末内 IndexedDB には保存済みです。下のボタンから画像のみ再試行できます）`,
                 });
+                extraMsg =
+                  '（※Google ドライブへの画像アップロードに失敗しました。下の「失敗した画像のみ再試行」から画像のみ再送信できます）';
               }
-            });
-            extraMsg = isNormalized
-              ? '（Google ドライブへ3:4正規化画像を自動アップロード中）'
-              : '（※画像正規化に失敗したため、Google ドライブへ元画像を自動アップロード中）';
-          } else {
-            extraMsg = isNormalized
-              ? `（端末内 IndexedDB に「${addedItem.id}（3:4正規化版）」として保存完了）`
-              : `（※画像正規化に失敗したため、端末内 IndexedDB に「${addedItem.id}（元画像）」として保存完了）`;
+            } else {
+              extraMsg = isNormalized
+                ? `（端末内 IndexedDB に「${addedItem.id}（3:4正規化版）」として保存完了）`
+                : `（※画像正規化に失敗したため、端末内 IndexedDB に「${addedItem.id}（元画像）」として保存完了）`;
+            }
+
+            // 3. STORE_IMAGES 本保存済みのため共有下書き枠を解放（Drive再試行は STORE_IMAGES から読む）
+            try {
+              await clearDraftImage();
+            } catch (clearErr: unknown) {
+              console.warn('Failed to clear draft image:', clearErr);
+            }
           }
-        } catch (imgErr: unknown) {
-          console.error('Failed to finalize draft image:', imgErr);
         }
+
+        const colorStatusNote = !addedItem?.color
+          ? addedItem?.notes?.includes('色の目安：')
+            ? '（色未確定・メモに目安記録済）'
+            : '（色未確定）'
+          : '';
+
+        setImportStatus({
+          type: 'success',
+          message: addedItem
+            ? `「${addedItem.name} (${addedItem.id})」${colorStatusNote}を追加し、相手アイテム ${res.updatedPeersCount || 0}着の相性リストへ自動マージ＆クラウド同期を開始しました！ ${extraMsg}`
+            : 'クローゼットデータを適用し、保存しました！',
+        });
+
+        // フォームのクリーンアップ（Drive送信失敗時は下書き写真のみ保持し、服の二重登録を防止）
+        setJsonInput('');
+        setDraftEditItem(null);
+        setDraftCropBox(null);
+        setOptionalNote('');
+        setIsCategorySwitched(false);
+        if (!shouldPreservePhoto) {
+          setNormalizedPreviewUrl(null);
+          setCurrentBlob(null);
+          setPreviewDataUrl(null);
+          setIsDraftRestored(false);
+        }
+      } else {
+        setImportStatus({
+          type: 'error',
+          message: res.error || 'JSONの検証に失敗しました。形式を確認してください。',
+        });
       }
-
-      const colorStatusNote = !addedItem?.color
-        ? addedItem?.notes?.includes('色の目安：')
-          ? '（色未確定・メモに目安記録済）'
-          : '（色未確定）'
-        : '';
-
-      setImportStatus({
-        type: 'success',
-        message: addedItem
-          ? `「${addedItem.name} (${addedItem.id})」${colorStatusNote}を追加し、相手アイテム ${res.updatedPeersCount || 0}着の相性リストへ自動マージ＆クラウド同期を開始しました！ ${extraMsg}`
-          : 'クローゼットデータを適用し、保存しました！',
-      });
-
-      // フォームのクリーンアップ
-      setJsonInput('');
-      setDraftEditItem(null);
-      setDraftCropBox(null);
-      setNormalizedPreviewUrl(null);
-      setCurrentBlob(null);
-      setPreviewDataUrl(null);
-      setIsDraftRestored(false);
-      setOptionalNote('');
-      setIsCategorySwitched(false);
-    } else {
-      setImportStatus({
-        type: 'error',
-        message: res.error || 'JSONの検証に失敗しました。形式を確認してください。',
-      });
+    } finally {
+      setIsApplyingSingle(false);
     }
   };
 
@@ -1060,20 +1177,7 @@ ${wifeNgSummary}
       }
 
       // 修正1: 失敗した着の画像アップロード情報を永続化し、ページ再読み込み後も再試行可能にする
-      if (newFailedUploads.length > 0) {
-        const mergedMap = new Map<string, FailedDriveUploadItem>();
-        for (const item of failedDriveUploads) {
-          mergedMap.set(item.itemId, item);
-        }
-        for (const item of newFailedUploads) {
-          mergedMap.set(item.itemId, item);
-        }
-        const updatedFailed = Array.from(mergedMap.values());
-        setFailedDriveUploads(updatedFailed);
-        if (typeof window !== 'undefined' && window.localStorage) {
-          saveFailedDriveUploadsToStorage(window.localStorage, updatedFailed);
-        }
-      }
+      recordFailedDriveUploads(newFailedUploads);
 
       if (gasConfig.webAppUrl && appliedResults.length > 0) {
         if (newFailedUploads.length === 0) {
@@ -1107,14 +1211,13 @@ ${wifeNgSummary}
         });
       } else {
         // 全着成功:
-        // 修正1: Drive アップロード失敗がある場合は元写真（下書き写真）を残し、画像のみ再試行できるようにする
-        if (newFailedUploads.length === 0) {
-          await clearDraftImage();
-          setCurrentBlob(null);
-          setPreviewDataUrl(null);
-          setBatchNormalizedPreviews([]);
-          setIsDraftRestored(false);
-        }
+        // 全適用着は STORE_IMAGES に保存済みのため、Drive 失敗の有無に関わらず共有下書き枠を解放し
+        // 次の服の撮影・選択を妨げない（Drive再試行は STORE_IMAGES から実行される）
+        await clearDraftImage();
+        setCurrentBlob(null);
+        setPreviewDataUrl(null);
+        setBatchNormalizedPreviews([]);
+        setIsDraftRestored(false);
 
         setJsonInput('');
         setDraftBatchGarments(null);
@@ -1316,38 +1419,49 @@ ${wifeNgSummary}
             </div>
           )}
 
-          {/* 修正1: Google ドライブ画像アップロード失敗時の再試行バナー (Step 1) */}
-          {failedDriveUploads.length > 0 && (
-            <div className="p-3 bg-amber-950/70 border border-amber-700/80 rounded-xl space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold flex items-center gap-1.5 text-amber-300">
-                  <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                  Google ドライブへの画像保存未完了（{failedDriveUploads.length}着）
-                </span>
+          {/* 修正1: Google ドライブ・端末内画像保存失敗時の再試行バナー (Step 1) */}
+          {failedDriveUploads.length > 0 && (() => {
+            const hasLocalSavePending = failedDriveUploads.some((f) => f.needsLocalSave === true);
+            return (
+              <div className="p-3 bg-amber-950/70 border border-amber-700/80 rounded-xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold flex items-center gap-1.5 text-amber-300">
+                    <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                    {hasLocalSavePending
+                      ? `端末内・ドライブへの画像保存未完了（${failedDriveUploads.length}着）`
+                      : `Google ドライブへの画像保存未完了（${failedDriveUploads.length}着）`}
+                  </span>
+                </div>
+                <p className="text-[11px] text-amber-200/90 leading-relaxed">
+                  {hasLocalSavePending
+                    ? `服データの登録は完了しています。服を二重登録することなく、未完了の画像（${failedDriveUploads.map((f) => f.itemId).join(', ')}）の端末内本保存・ドライブ送信を再試行できます。`
+                    : `服データと端末内 IndexedDB への画像保存は完了しています。服を二重登録することなく、未送信の画像（${failedDriveUploads.map((f) => f.itemId).join(', ')}）のみをドライブへ再送信できます。`}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleRetryDriveUploads}
+                  disabled={isRetryingDriveUploads}
+                  className="min-h-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 disabled:bg-slate-700 text-white shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                >
+                  {isRetryingDriveUploads ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>{hasLocalSavePending ? '画像を再保存・再送信中...' : 'ドライブへ画像再送信中...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <UploadCloud className="w-4 h-4" />
+                      <span>
+                        {hasLocalSavePending
+                          ? `☁️ 失敗した画像（${failedDriveUploads.length}着）を再保存・再試行`
+                          : `☁️ 失敗した画像（${failedDriveUploads.length}着）のみ再試行`}
+                      </span>
+                    </>
+                  )}
+                </button>
               </div>
-              <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                服データと端末内 IndexedDB への画像保存は完了しています。服を二重登録することなく、未送信の画像（{failedDriveUploads.map((f) => f.itemId).join(', ')}）のみをドライブへ再送信できます。
-              </p>
-              <button
-                type="button"
-                onClick={handleRetryDriveUploads}
-                disabled={isRetryingDriveUploads}
-                className="min-h-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 disabled:bg-slate-700 text-white shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
-              >
-                {isRetryingDriveUploads ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>ドライブへ画像再送信中...</span>
-                  </>
-                ) : (
-                  <>
-                    <UploadCloud className="w-4 h-4" />
-                    <span>☁️ 失敗した画像（{failedDriveUploads.length}着）のみ再試行</span>
-                  </>
-                )}
-              </button>
-            </div>
-          )}
+            );
+          })()}
         </div>
       </section>
 
@@ -2510,38 +2624,49 @@ ${wifeNgSummary}
             );
           })()}
 
-          {/* 修正1: Google ドライブ画像アップロード失敗時の再試行バナー (Step 3) */}
-          {failedDriveUploads.length > 0 && (
-            <div className="p-3 bg-amber-950/70 border border-amber-700/80 rounded-xl space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold flex items-center gap-1.5 text-amber-300">
-                  <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                  Google ドライブへの画像保存未完了（{failedDriveUploads.length}着）
-                </span>
+          {/* 修正1: Google ドライブ・端末内画像保存失敗時の再試行バナー (Step 3) */}
+          {failedDriveUploads.length > 0 && (() => {
+            const hasLocalSavePending = failedDriveUploads.some((f) => f.needsLocalSave === true);
+            return (
+              <div className="p-3 bg-amber-950/70 border border-amber-700/80 rounded-xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold flex items-center gap-1.5 text-amber-300">
+                    <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                    {hasLocalSavePending
+                      ? `端末内・ドライブへの画像保存未完了（${failedDriveUploads.length}着）`
+                      : `Google ドライブへの画像保存未完了（${failedDriveUploads.length}着）`}
+                  </span>
+                </div>
+                <p className="text-[11px] text-amber-200/90 leading-relaxed">
+                  {hasLocalSavePending
+                    ? `服データの登録は完了しています。服を二重登録することなく、未完了の画像（${failedDriveUploads.map((f) => f.itemId).join(', ')}）の端末内本保存・ドライブ送信を再試行できます。`
+                    : `服データと端末内 IndexedDB への画像保存は完了しています。服を二重登録することなく、未送信の画像（${failedDriveUploads.map((f) => f.itemId).join(', ')}）のみをドライブへ再送信できます。`}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleRetryDriveUploads}
+                  disabled={isRetryingDriveUploads}
+                  className="min-h-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 disabled:bg-slate-700 text-white shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                >
+                  {isRetryingDriveUploads ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>{hasLocalSavePending ? '画像を再保存・再送信中...' : 'ドライブへ画像再送信中...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <UploadCloud className="w-4 h-4" />
+                      <span>
+                        {hasLocalSavePending
+                          ? `☁️ 失敗した画像（${failedDriveUploads.length}着）を再保存・再試行`
+                          : `☁️ 失敗した画像（${failedDriveUploads.length}着）のみ再試行`}
+                      </span>
+                    </>
+                  )}
+                </button>
               </div>
-              <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                服データと端末内 IndexedDB への画像保存は完了しています。服を二重登録することなく、未送信の画像（{failedDriveUploads.map((f) => f.itemId).join(', ')}）のみをドライブへ再送信できます。
-              </p>
-              <button
-                type="button"
-                onClick={handleRetryDriveUploads}
-                disabled={isRetryingDriveUploads}
-                className="min-h-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 disabled:bg-slate-700 text-white shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
-              >
-                {isRetryingDriveUploads ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>ドライブへ画像再送信中...</span>
-                  </>
-                ) : (
-                  <>
-                    <UploadCloud className="w-4 h-4" />
-                    <span>☁️ 失敗した画像（{failedDriveUploads.length}着）のみ再試行</span>
-                  </>
-                )}
-              </button>
-            </div>
-          )}
+            );
+          })()}
 
           {importStatus && (
             <div
@@ -2564,10 +2689,20 @@ ${wifeNgSummary}
           {!draftBatchGarments && (
             <button
               onClick={handleApplyJson}
-              className="w-full min-h-[44px] py-3 px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
+              disabled={isApplyingSingle}
+              className="w-full min-h-[44px] py-3 px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
             >
-              <Check className="w-4 h-4" />
-              <span>💾 JSONを適用して自動マージ・保存</span>
+              {isApplyingSingle ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>適用・保存中...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="w-4 h-4" />
+                  <span>💾 JSONを適用して自動マージ・保存</span>
+                </>
+              )}
             </button>
           )}
         </div>
