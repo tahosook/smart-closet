@@ -7,9 +7,12 @@ import { copyTextToClipboard, type CopyFeedbackStatus } from '../utils/clipboard
 export function useCopyFeedback(durationMs = 3000) {
   const [status, setStatus] = useState<CopyFeedbackStatus>('idle');
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -20,12 +23,17 @@ export function useCopyFeedback(durationMs = 3000) {
   const copy = useCallback(
     async (text: string): Promise<boolean> => {
       const ok = await copyTextToClipboard(text);
+      if (!isMountedRef.current) {
+        return ok;
+      }
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
       setStatus(ok ? 'success' : 'error');
       timerRef.current = setTimeout(() => {
-        setStatus('idle');
+        if (isMountedRef.current) {
+          setStatus('idle');
+        }
         timerRef.current = null;
       }, durationMs);
       return ok;
