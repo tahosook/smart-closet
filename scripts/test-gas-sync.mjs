@@ -7732,4 +7732,171 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   console.log('  ✅ Broken Path Guard dynamic docs scan & gas/scripts Secret Guard verified');
 }
 
+// -------------------------------------------------------------
+// Test Case 42: フル見直し一括選択（「全項目を選択」）時の確定色保護ロック回帰テスト (PR 2-1 / R-4-1)
+// -------------------------------------------------------------
+{
+  const itemsWithAndWithoutConfirmedColor = [
+    {
+      id: 'S1',
+      category: 'shirt',
+      name: '濃紺長袖シャツ',
+      color: '濃紺', // 確定色あり -> 保護対象
+      imageUrl: '/images/S1.jpg',
+      seasonSleeve: '長袖・通年',
+      dressScore: 3.5,
+      comfortScore: 4.0,
+      officeRecommendIds: ['P1'],
+      remoteRecommendIds: ['P1'],
+      ngIds: [],
+      ngReason: '',
+      notes: '',
+      measurements: { bodyLength: 72, chestWidth: 54, shoulderWidth: 46, sleeveLength: 60 },
+    },
+    {
+      id: 'S2',
+      category: 'shirt',
+      name: '未確定色シャツ',
+      color: undefined, // 未確定色 -> 初回採用対象
+      imageUrl: '/images/S2.jpg',
+      seasonSleeve: '長袖・通年',
+      dressScore: 3.5,
+      comfortScore: 4.0,
+      officeRecommendIds: ['P1'],
+      remoteRecommendIds: ['P1'],
+      ngIds: [],
+      ngReason: '',
+      notes: '',
+    },
+    {
+      id: 'P1',
+      category: 'pants',
+      name: 'チャコールスラックス',
+      color: 'チャコール',
+      imageUrl: '/images/P1.jpg',
+      seasonSleeve: '通年',
+      dressScore: 4.0,
+      comfortScore: 4.0,
+      officeRecommendIds: ['S1', 'S2'],
+      remoteRecommendIds: ['S1', 'S2'],
+      ngIds: [],
+      ngReason: '',
+      notes: '',
+    },
+  ];
+
+  const rebuildCandidates = [
+    {
+      id: 'S1',
+      category: 'shirt',
+      name: '黒に近いシャツ',
+      color: '黒', // 確定色からの変更提案
+      seasonSleeve: '長袖・通年',
+      dressScore: 3.5,
+      comfortScore: 4.0,
+      measurements: { bodyLength: 74, chestWidth: 55, shoulderWidth: 47, sleeveLength: 61 },
+      officeRecommendIds: ['P1'],
+      remoteRecommendIds: ['P1'],
+      ngIds: [],
+      ngReason: '',
+      notes: '',
+    },
+    {
+      id: 'S2',
+      category: 'shirt',
+      name: 'ミディアムグレーシャツ',
+      color: 'ミディアムグレー', // 未確定色への確定提案
+      seasonSleeve: '長袖・通年',
+      dressScore: 3.5,
+      comfortScore: 4.0,
+      measurements: { bodyLength: 71, chestWidth: 52, shoulderWidth: 45, sleeveLength: 59 },
+      officeRecommendIds: ['P1'],
+      remoteRecommendIds: ['P1'],
+      ngIds: [],
+      ngReason: '',
+      notes: '',
+    },
+    {
+      id: 'P1',
+      category: 'pants',
+      name: 'チャコールスラックス',
+      color: 'チャコール',
+      seasonSleeve: '通年',
+      dressScore: 4.0,
+      comfortScore: 4.0,
+      officeRecommendIds: ['S1', 'S2'],
+      remoteRecommendIds: ['S1', 'S2'],
+      ngIds: [],
+      ngReason: '',
+      notes: '',
+    },
+  ];
+
+  const diffs = computeRebuildDiffs({
+    currentItems: itemsWithAndWithoutConfirmedColor,
+    rebuildItems: rebuildCandidates,
+  });
+
+  const s1Diff = diffs.find((d) => d.id === 'S1');
+  const s2Diff = diffs.find((d) => d.id === 'S2');
+  assert.equal(s1Diff.isColorProtected, true, 'S1 confirmed color must be protected');
+  assert.equal(s1Diff.defaultSelection.color, false, 'S1 defaultSelection.color must be false');
+  assert.equal(s2Diff.isColorProtected, false, 'S2 unconfirmed color must NOT be protected');
+  assert.equal(s2Diff.defaultSelection.color, true, 'S2 defaultSelection.color must be true');
+
+  const safeSelections = buildBatchRebuildFieldSelections(diffs, true, true);
+  assert.equal(safeSelections.S1.color, false, 'Safe default must keep protected color false');
+  assert.equal(safeSelections.S2.color, true, 'Safe default must select unconfirmed color');
+
+  const allSelections = buildBatchRebuildFieldSelections(diffs, true, false);
+  assert.equal(
+    allSelections.S1.color,
+    false,
+    'Even in "Select All" (filterProtected=false), confirmed color (S1) must remain protected (false)'
+  );
+  assert.equal(
+    allSelections.S1.measurements,
+    false,
+    'Even in "Select All" (filterProtected=false), confirmed measurements (S1) must remain protected (false)'
+  );
+  assert.equal(allSelections.S1.name, true, 'Unprotected changed field (name) must be selected in Select All');
+  assert.equal(allSelections.S2.color, true, 'Unconfirmed color (S2) must be selected in Select All');
+
+  const batchApplied = applyRebuildDiffs({
+    closetData: { updatedAt: 1000, items: itemsWithAndWithoutConfirmedColor },
+    diffs,
+    fieldSelections: allSelections,
+  });
+  assert.equal(batchApplied.valid, true);
+  assert.equal(
+    batchApplied.data.items.find((it) => it.id === 'S1').color,
+    '濃紺',
+    'S1 confirmed color must NOT be overwritten by batch Select All'
+  );
+  assert.equal(
+    batchApplied.data.items.find((it) => it.id === 'S2').color,
+    'ミディアムグレー',
+    'S2 unconfirmed color must be adopted by batch Select All'
+  );
+
+  // 個別チェックで確定色を明示的に選択した場合は上書き適用できること
+  const manualOverrideSelections = {
+    ...allSelections,
+    S1: { ...allSelections.S1, color: true },
+  };
+  const manualApplied = applyRebuildDiffs({
+    closetData: { updatedAt: 1000, items: itemsWithAndWithoutConfirmedColor },
+    diffs,
+    fieldSelections: manualOverrideSelections,
+  });
+  assert.equal(manualApplied.valid, true);
+  assert.equal(
+    manualApplied.data.items.find((it) => it.id === 'S1').color,
+    '黒',
+    'Explicit individual toggle must still allow updating protected color'
+  );
+
+  console.log('  ✅ Full rebuild "Select All" confirmed color protection lock verified');
+}
+
 console.log('🎉 All GAS backend & sync logic tests passed successfully!');
