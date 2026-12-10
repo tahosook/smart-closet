@@ -79,7 +79,7 @@ export function scanFilesForSecrets(targetPaths, errors) {
         if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.git') continue;
         scanFilesForSecrets([path.join(targetPath, entry.name)], errors);
       }
-    } else if (/\.(ts|tsx|js|jsx|mjs|json|md|html|yml|yaml)$/.test(targetPath)) {
+    } else if (/\.(ts|tsx|js|jsx|mjs|gs|sh|json|md|html|yml|yaml)$/.test(targetPath)) {
       const content = fs.readFileSync(targetPath, 'utf-8');
       const relPath = path.relative(projectRoot, targetPath);
 
@@ -150,6 +150,24 @@ export function validateDocLinksAndPaths(docPath, content, projectRootDir) {
   }
 
   return fileErrors;
+}
+
+export function collectDocFilesToVerify(projectRootDir = projectRoot) {
+  const docsDir = path.join(projectRootDir, 'docs');
+  const docsMarkdownFiles = fs.existsSync(docsDir)
+    ? fs
+        .readdirSync(docsDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+        .map((entry) => path.join(docsDir, entry.name))
+        .sort()
+    : [];
+
+  return [
+    path.join(projectRootDir, 'AGENTS.md'),
+    path.join(projectRootDir, 'README.md'),
+    path.join(projectRootDir, '.agents/skills/manage-wardrobe/SKILL.md'),
+    ...docsMarkdownFiles,
+  ];
 }
 
 export function runValidation() {
@@ -284,20 +302,15 @@ export function runValidation() {
   scanFilesForSecrets([
     path.join(projectRoot, 'src'),
     path.join(projectRoot, 'functions'),
+    path.join(projectRoot, 'gas'),
+    path.join(projectRoot, 'scripts'),
     path.join(projectRoot, 'docs'),
     path.join(projectRoot, 'README.md'),
     path.join(projectRoot, 'AGENTS.md'),
   ], errors);
 
   // 5. Broken Path Guard
-  const docFilesToVerify = [
-    path.join(projectRoot, 'AGENTS.md'),
-    path.join(projectRoot, 'README.md'),
-    path.join(projectRoot, 'docs/OPERATIONS.md'),
-    path.join(projectRoot, 'docs/SPECIFICATION.md'),
-    path.join(projectRoot, 'docs/STYLING_RULES.md'),
-    path.join(projectRoot, '.agents/skills/manage-wardrobe/SKILL.md'),
-  ];
+  const docFilesToVerify = collectDocFilesToVerify(projectRoot);
 
   for (const docPath of docFilesToVerify) {
     if (!fs.existsSync(docPath)) continue;
