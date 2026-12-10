@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
   Grid,
   X,
@@ -40,6 +40,17 @@ export const MatrixView: React.FC = () => {
   } | null>(null);
 
   const focusSectionRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!selectedPair) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedPair(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedPair]);
 
   const handleSelectFocusItem = useCallback((item: ClosetItem) => {
     const isDeselect = selectedFocusItem?.id === item.id;
@@ -620,6 +631,9 @@ export const MatrixView: React.FC = () => {
       {/* Selected Pair Preview Modal */}
       {selectedPair && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="matrix-pair-modal-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setSelectedPair(null);
@@ -636,11 +650,12 @@ export const MatrixView: React.FC = () => {
               onClick={() => setSelectedPair(null)}
               className="absolute top-4 right-4 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-400 hover:text-white rounded-full bg-slate-800 transition-colors"
               title="閉じる"
+              aria-label="閉じる"
             >
               <X className="w-4 h-4" />
             </button>
 
-            <h3 className="text-sm font-bold text-white pr-8">
+            <h3 id="matrix-pair-modal-title" className="text-sm font-bold text-white pr-8">
               コーディネート相性詳細
             </h3>
 
