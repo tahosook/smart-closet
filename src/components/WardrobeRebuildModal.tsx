@@ -404,7 +404,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
         );
         contentScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
-        alert(`適応に失敗しました: ${res.error || '不明なエラー'}`);
+        alert(`適用に失敗しました: ${res.error || '不明なエラー'}`);
       }
     } catch (err) {
       alert(`見直し適用エラー: ${(err as Error).message}`);
@@ -537,7 +537,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
                 </span>
                 <span>重複の検出・統合</span>
                 {duplicateGroups.length > 0 && (
-                  <span className="px-1.5 py-0.2 text-[10px] bg-amber-500 text-white rounded-full">
+                  <span className="px-1.5 py-0.5 text-[10px] bg-amber-500 text-white rounded-full">
                     {duplicateGroups.length}
                   </span>
                 )}
@@ -680,7 +680,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
                                     onChange={() => handleSurvivorChange(group.groupId, itemId)}
                                     className="w-4 h-4 text-indigo-600"
                                   />
-                                  <div className="w-14 h-18 shrink-0 rounded overflow-hidden bg-slate-100 border border-slate-200">
+                                  <div className="w-14 h-[72px] shrink-0 rounded overflow-hidden bg-slate-100 border border-slate-200">
                                     <ItemImage
                                       item={
                                         item || {
@@ -1170,7 +1170,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
                                 <div className="flex items-center gap-2">
                                   <span className="font-bold text-slate-700">確定色 (13色):</span>
                                   {diff.isColorProtected && (
-                                    <span className="text-[10px] px-1.5 py-0.2 bg-blue-100 text-blue-700 rounded font-medium">
+                                    <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded font-medium">
                                       確定色保護中
                                     </span>
                                   )}
@@ -1236,7 +1236,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
                                 <div className="flex items-center gap-2">
                                   <span className="font-bold text-slate-700">実寸目安:</span>
                                   {diff.isMeasurementsProtected && (
-                                    <span className="text-[10px] px-1.5 py-0.2 bg-blue-100 text-blue-700 rounded font-medium">
+                                    <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded font-medium">
                                       確定実寸保護中
                                     </span>
                                   )}

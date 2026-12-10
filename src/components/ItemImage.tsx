@@ -63,6 +63,8 @@ export const ItemImage: React.FC<ItemImageProps> = ({
     let currentUrl: string | null = null;
 
     setBlobError(false);
+    setFallbackError(false);
+    setBlobUrl(null);
     getImageBlob(item.id)
       .then((blob) => {
         if (!isMounted) return;

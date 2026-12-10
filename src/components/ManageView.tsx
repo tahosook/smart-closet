@@ -250,7 +250,7 @@ export const ManageView: React.FC = () => {
                   className="p-3 bg-slate-900/90 border border-slate-800 rounded-2xl flex items-center justify-between gap-3 shadow-md"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-14 h-18 rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0">
+                    <div className="w-14 h-[72px] rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0">
                       <ItemImage item={item} showBadge={false} className="w-full h-full" />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -266,7 +266,7 @@ export const ManageView: React.FC = () => {
                         </span>
                         <span className="text-xs font-bold text-white truncate">{item.name}</span>
                         {item.category === 'shirt' && item.isOuterwear && (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
                             🧥 羽織り
                           </span>
                         )}
@@ -332,7 +332,7 @@ export const ManageView: React.FC = () => {
                       className="p-2.5 bg-slate-900/80 border border-slate-800 rounded-xl flex items-center justify-between gap-2.5"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-10 h-13 rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0">
+                        <div className="w-10 h-[52px] rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0">
                           <ItemImage item={item} showBadge={false} className="w-full h-full" />
                         </div>
                         <div className="min-w-0 flex-1">
@@ -342,7 +342,7 @@ export const ManageView: React.FC = () => {
                             </span>
                             <span className="text-xs font-bold text-slate-200 truncate">{item.name}</span>
                             {item.isOuterwear && (
-                              <span className="px-1.5 py-0.2 rounded text-[8px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
+                              <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
                                 🧥 羽織り
                               </span>
                             )}
@@ -382,7 +382,7 @@ export const ManageView: React.FC = () => {
                       className="p-2.5 bg-slate-900/80 border border-slate-800 rounded-xl flex items-center justify-between gap-2.5"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-10 h-13 rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0">
+                        <div className="w-10 h-[52px] rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0">
                           <ItemImage item={item} showBadge={false} className="w-full h-full" />
                         </div>
                         <div className="min-w-0 flex-1">

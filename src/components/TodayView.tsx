@@ -63,6 +63,7 @@ export const TodayView: React.FC = () => {
     todayRecord,
     yesterdayWornPantsIds,
     getRecommendationsForShirt,
+    isNgPair,
     recordWear,
     updateTodayOuterwear,
     registerWifeNg,
@@ -446,7 +447,7 @@ export const TodayView: React.FC = () => {
             {shirt.name}
           </div>
           {shirt.isOuterwear && (
-            <span className="inline-block mt-0.5 px-1 py-0.2 rounded text-[8px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
+            <span className="inline-block mt-0.5 px-1 py-0.5 rounded text-[8px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
               🧥 羽織り
             </span>
           )}
@@ -1335,6 +1336,51 @@ export const TodayView: React.FC = () => {
                 </div>
               )}
             </div>
+
+            {/* NG / Office ineligibility warning */}
+            {(() => {
+              const ngStatus = isNgPair(zoomItemPair.shirt.id, zoomItemPair.pants.id);
+              const isOfficeIneligible = !ngStatus.isNg && scene === 'office' && zoomItemPair.pants.dressScore < 3.0;
+              if (!ngStatus.isNg && !isOfficeIneligible) return null;
+
+              return (
+                <div
+                  className={`p-2.5 rounded-xl border space-y-1 ${
+                    ngStatus.isNg
+                      ? 'bg-rose-950/50 border-rose-800/60'
+                      : 'bg-amber-950/40 border-amber-800/60'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {ngStatus.isNg ? (
+                      ngStatus.isWifeNg ? (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-900/80 text-rose-200 border border-rose-700/60">
+                          🚨 奥様NG
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-950/90 text-rose-300 border border-rose-800/60">
+                          × 絶対NG
+                        </span>
+                      )
+                    ) : (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-950/90 text-amber-300 border border-amber-700/60">
+                        🏢 出社対象外
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className={`text-[11px] leading-snug ${
+                      ngStatus.isNg ? 'text-rose-300' : 'text-amber-300'
+                    }`}
+                  >
+                    理由:{' '}
+                    {ngStatus.isNg
+                      ? ngStatus.reason || '相性NG'
+                      : `ドレス度 ${zoomItemPair.pants.dressScore.toFixed(1)} のためオフィス出社モードの対象外です`}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Action button inside modal */}
             <button
