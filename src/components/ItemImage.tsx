@@ -50,9 +50,12 @@ export const ItemImage: React.FC<ItemImageProps> = ({
   imgClassName = '',
   showBadge = true,
 }) => {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [blobError, setBlobError] = useState(false);
-  const [fallbackError, setFallbackError] = useState(false);
+  const [blobState, setBlobState] = useState<{ itemId: string; url: string | null }>({
+    itemId: item.id,
+    url: null,
+  });
+  const [blobErrorItemId, setBlobErrorItemId] = useState<string | null>(null);
+  const [fallbackErrorItemId, setFallbackErrorItemId] = useState<string | null>(null);
   // 確定色があれば確定色、未確定の場合は表示専用の暫定推定でシルエット色を決定
   const effectiveColor = item.color || inferGarmentColor(item.name, item.notes, item.category);
   const colors = getColorForPalette(effectiveColor);
@@ -61,24 +64,25 @@ export const ItemImage: React.FC<ItemImageProps> = ({
   useEffect(() => {
     let isMounted = true;
     let currentUrl: string | null = null;
+    const targetItemId = item.id;
 
-    setBlobError(false);
-    setFallbackError(false);
-    setBlobUrl(null);
-    getImageBlob(item.id)
+    setBlobErrorItemId(null);
+    setFallbackErrorItemId(null);
+    setBlobState({ itemId: targetItemId, url: null });
+    getImageBlob(targetItemId)
       .then((blob) => {
         if (!isMounted) return;
         if (blob) {
           currentUrl = URL.createObjectURL(blob);
-          setBlobUrl(currentUrl);
+          setBlobState({ itemId: targetItemId, url: currentUrl });
         } else {
-          setBlobUrl(null);
+          setBlobState({ itemId: targetItemId, url: null });
         }
       })
       .catch((err) => {
         if (!isMounted) return;
-        console.warn(`[ItemImage] Failed to load image from IndexedDB for ${item.id}:`, err);
-        setBlobUrl(null);
+        console.warn(`[ItemImage] Failed to load image from IndexedDB for ${targetItemId}:`, err);
+        setBlobState({ itemId: targetItemId, url: null });
       });
 
     return () => {
@@ -102,15 +106,19 @@ export const ItemImage: React.FC<ItemImageProps> = ({
 
   // 3段階優先順位解決 (1. Blob URL -> 2. 既存 imageUrl -> 3. SVG フォールバック)
   // 指摘A対応: Blob用と fallback用のエラー状態を完全分離し、Blobがfallbackエラーに影響されないようにする
+  // item.id 切替直後の初回レンダーでも前アイテムの Blob/エラー状態を参照しないよう ID 一致時のみ採用する
+  const blobUrl = blobState.itemId === item.id ? blobState.url : null;
+  const blobError = blobErrorItemId === item.id;
+  const fallbackError = fallbackErrorItemId === item.id;
   const shouldUseBlob = Boolean(blobUrl && !blobError);
   const shouldUseFallback = Boolean(!shouldUseBlob && fallbackImageUrl && !fallbackError);
   const activeImageSrc = shouldUseBlob ? blobUrl : (shouldUseFallback ? fallbackImageUrl : '');
 
   const handleImageError = () => {
     if (shouldUseBlob) {
-      setBlobError(true);
+      setBlobErrorItemId(item.id);
     } else {
-      setFallbackError(true);
+      setFallbackErrorItemId(item.id);
     }
   };
 
@@ -118,6 +126,7 @@ export const ItemImage: React.FC<ItemImageProps> = ({
     <div className={`relative overflow-hidden bg-slate-800/80 rounded-xl flex items-center justify-center ${className}`}>
       {activeImageSrc ? (
         <img
+          key={item.id}
           src={activeImageSrc}
           alt={item.name}
           className={`w-full h-full object-contain transition-transform duration-300 ${imgClassName}`}
