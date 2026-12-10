@@ -53,6 +53,7 @@ const {
   parseFailedDriveUploads,
   saveFailedDriveUploadsToStorage,
   loadFailedDriveUploadsFromStorage,
+  mergeFailedDriveUploads,
   processDriveRetryUploads,
   isGarmentActive,
   setGarmentArchived,
@@ -7897,6 +7898,61 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   );
 
   console.log('  ✅ Full rebuild "Select All" confirmed color protection lock verified');
+}
+
+// -------------------------------------------------------------
+// Test Case 43: 単一登録 Drive 失敗記録マージ & 再試行リカバリ検証 (PR 2-2 / R-2)
+// -------------------------------------------------------------
+{
+  const storageMap = new Map();
+  const mockStorage = {
+    getItem: (k) => storageMap.get(k) ?? null,
+    setItem: (k, v) => storageMap.set(k, String(v)),
+    removeItem: (k) => storageMap.delete(k),
+  };
+
+  // 1. 単一登録の失敗（例: s10）を記録
+  const merged1 = mergeFailedDriveUploads([], [
+    { itemId: 's10', label: '3:4正規化版', failedAt: 1700000001000 },
+  ]);
+  assert.equal(merged1.length, 1);
+  assert.equal(merged1[0].itemId, 'S10');
+  saveFailedDriveUploadsToStorage(mockStorage, merged1);
+
+  // 2. 別の単一登録失敗（P16）と重複ID（S10 の再失敗）が追加されても重複登録されないこと
+  const restored = loadFailedDriveUploadsFromStorage(mockStorage);
+  const merged2 = mergeFailedDriveUploads(restored, [
+    { itemId: 'S10', label: '元画像フォールバック', failedAt: 1700000002000 },
+    { itemId: 'p16', label: '3:4正規化版', failedAt: 1700000003000 },
+  ]);
+  assert.equal(merged2.length, 2, 'Duplicate itemId S10 must be deduplicated cleanly');
+  assert.equal(merged2[0].label, '元画像フォールバック');
+  assert.equal(merged2[1].itemId, 'P16');
+  saveFailedDriveUploadsToStorage(mockStorage, merged2);
+
+  // 3. IndexedDB（STORE_IMAGES）から読み出して再試行し、成功時に失敗リストを空にできること
+  const storeImages = {
+    S10: 'data:image/jpeg;base64,s10_img',
+    P16: 'data:image/jpeg;base64,p16_img',
+  };
+  const uploadedIds = [];
+  const retryRes = await processDriveRetryUploads(
+    loadFailedDriveUploadsFromStorage(mockStorage),
+    async (id) => storeImages[id] ?? null,
+    async (payload) => {
+      uploadedIds.push(payload.itemId);
+      return { ok: true };
+    }
+  );
+  assert.deepEqual(retryRes.succeededItemIds, ['S10', 'P16']);
+  assert.deepEqual(retryRes.failedItemIds, []);
+  assert.deepEqual(uploadedIds, ['S10', 'P16']);
+
+  const stillFailed = merged2.filter((item) => retryRes.failedItemIds.includes(item.itemId));
+  saveFailedDriveUploadsToStorage(mockStorage, stillFailed);
+  assert.equal(storageMap.has(FAILED_DRIVE_UPLOADS_STORAGE_KEY), false);
+
+  console.log('  ✅ Single-item Drive failure merge & retry recovery verified');
 }
 
 console.log('🎉 All GAS backend & sync logic tests passed successfully!');

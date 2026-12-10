@@ -45,6 +45,7 @@ import {
   assignSequentialIdsForBatch,
   validateSingleClosetItem,
   parseSyncInputJson,
+  mergeFailedDriveUploads,
   copyTextToClipboard,
   CopyFeedbackStatus,
   buildShoppingConsultationPrompt,
@@ -169,6 +170,7 @@ export const AiSyncView: React.FC = () => {
   const [applySmartCrop, setApplySmartCrop] = useState<boolean>(true);
   const [normalizedPreviewUrl, setNormalizedPreviewUrl] = useState<string | null>(null);
   const [isCategorySwitched, setIsCategorySwitched] = useState(false);
+  const [isApplyingSingle, setIsApplyingSingle] = useState(false);
 
   // Step 3: Batch garments drafts & toggles (Batch mode)
   const [draftBatchGarments, setDraftBatchGarments] = useState<BatchGarmentDraftItem[] | null>(null);
@@ -830,8 +832,19 @@ ${wifeNgSummary}
     triggerCopyFeedback(setCopiedConsultPromptStatus, consultPromptTimerRef, ok);
   };
 
+  // 失敗した Drive アップロード項目を重複なく永続化する共通ヘルパー（単一登録・まとめ撮り共通）
+  const recordFailedDriveUploads = (newFailedUploads: FailedDriveUploadItem[]) => {
+    if (newFailedUploads.length === 0) return;
+    const updatedFailed = mergeFailedDriveUploads(failedDriveUploads, newFailedUploads);
+    setFailedDriveUploads(updatedFailed);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      saveFailedDriveUploadsToStorage(window.localStorage, updatedFailed);
+    }
+  };
+
   // Step 3: JSON適用・自動マージ・写真の本保存・下書き消去・GASアップロード連動
   const handleApplyJson = async () => {
+    if (isApplyingSingle) return;
     setImportStatus(null);
     const parseRes = parseSyncInputJson(jsonInput, mergedClosetData.items);
 
@@ -844,123 +857,161 @@ ${wifeNgSummary}
       return;
     }
 
-    // 微調整中の draftEditItem を採用
-    const candidateItem = draftEditItem ? { ...draftEditItem } : { ...parseRes.item };
+    setIsApplyingSingle(true);
+    try {
+      // 微調整中の draftEditItem を採用
+      const candidateItem = draftEditItem ? { ...draftEditItem } : { ...parseRes.item };
 
-    // 寸法値の健全化（10〜200cmの範囲外があれば除去・0.5cm刻み正規化）
-    candidateItem.measurements = validateGarmentMeasurements(
-      candidateItem.measurements,
-      candidateItem.category
-    );
+      // 寸法値の健全化（10〜200cmの範囲外があれば除去・0.5cm刻み正規化）
+      candidateItem.measurements = validateGarmentMeasurements(
+        candidateItem.measurements,
+        candidateItem.category
+      );
 
-    // cropBox は画像切り抜き用メタデータのため、アイテムスキーマから除去
-    delete (candidateItem as any).cropBox;
+      // cropBox は画像切り抜き用メタデータのため、アイテムスキーマから除去
+      delete (candidateItem as any).cropBox;
 
-    const jsonString = JSON.stringify(candidateItem);
-    const res = importCustomData(jsonString);
+      const jsonString = JSON.stringify(candidateItem);
+      const res = importCustomData(jsonString);
 
-    if (res.success) {
-      const addedItem = res.addedItem;
-      let extraMsg = '';
+      if (res.success) {
+        const addedItem = res.addedItem;
+        let extraMsg = '';
+        let shouldPreservePhoto = false;
 
-      // 写真の下書き本保存・3:4正規化・GASアップロード・下書き消去
-      if (currentBlob && addedItem) {
-        try {
-          const effectiveCropBox =
-            applySmartCrop && draftCropBox && normalizeCropBox(draftCropBox) ? draftCropBox : null;
-          let finalBlob = currentBlob;
-          let finalDataUrl = previewDataUrl;
-          let isNormalized = false;
+        // 写真の下書き本保存・3:4正規化・GASアップロード・下書き消去
+        if (currentBlob && addedItem) {
+          try {
+            const effectiveCropBox =
+              applySmartCrop && draftCropBox && normalizeCropBox(draftCropBox) ? draftCropBox : null;
+            let finalBlob = currentBlob;
+            let finalDataUrl = previewDataUrl;
+            let isNormalized = false;
 
-          if (previewDataUrl && typeof document !== 'undefined') {
-            try {
-              const normalized = await cropAndNormalizeGarmentImage(
-                previewDataUrl,
-                effectiveCropBox,
-                0.06,
-                0.85
-              );
-              finalBlob = normalized.blob;
-              finalDataUrl = normalized.dataUrl;
-              isNormalized = true;
-            } catch (cropErr) {
-              console.warn('Smart crop failed, fallback to original blob:', cropErr);
+            if (previewDataUrl && typeof document !== 'undefined') {
+              try {
+                const normalized = await cropAndNormalizeGarmentImage(
+                  previewDataUrl,
+                  effectiveCropBox,
+                  0.06,
+                  0.85
+                );
+                finalBlob = normalized.blob;
+                finalDataUrl = normalized.dataUrl;
+                isNormalized = true;
+              } catch (cropErr) {
+                console.warn('Smart crop failed, fallback to original blob:', cropErr);
+              }
             }
-          }
 
-          // 1. 確定したIDで画像を本保存ストアへ永続化 (0ms)
-          await saveImageBlob(addedItem.id, finalBlob, Date.now());
+            // 1. 確定したIDで画像を本保存ストア（IndexedDB）へ永続化 (0ms)
+            await saveImageBlob(addedItem.id, finalBlob, Date.now());
 
-          // 2. 専用下書き枠を消去（中断ゴミの蓄積防止）
-          await clearDraftImage();
+            const label = isNormalized ? '3:4正規化版' : '元画像フォールバック';
+            let uploadFailed = false;
 
-          const label = isNormalized ? '3:4正規化版' : '元画像フォールバック';
-
-          // 3. GAS 設定がある場合は Google ドライブ正本フォルダへ自動アップロード
-          if (gasConfig.webAppUrl && finalDataUrl) {
-            setImageUploadStatus({
-              type: 'uploading',
-              text: `Google ドライブへ「${addedItem.id}.jpg（${label}）」を自動アップロード中...`,
-            });
-            uploadImageToGas({
-              webAppUrl: gasConfig.webAppUrl,
-              secretToken: gasConfig.secretToken,
-              itemId: addedItem.id,
-              dataUrl: finalDataUrl,
-            }).then((uploadRes) => {
-              if (uploadRes.ok) {
-                setImageUploadStatus({
-                  type: 'success',
-                  text: `Google ドライブへ「${addedItem.id}.jpg（${label}）」として自動保存しました！`,
+            // 2. GAS 設定がある場合は Google ドライブ正本フォルダへ自動アップロード
+            if (gasConfig.webAppUrl && finalDataUrl) {
+              setImageUploadStatus({
+                type: 'uploading',
+                text: `Google ドライブへ「${addedItem.id}.jpg（${label}）」を自動アップロード中...`,
+              });
+              try {
+                const uploadRes = await uploadImageToGas({
+                  webAppUrl: gasConfig.webAppUrl,
+                  secretToken: gasConfig.secretToken,
+                  itemId: addedItem.id,
+                  dataUrl: finalDataUrl,
                 });
-              } else {
+                if (uploadRes.ok) {
+                  setImageUploadStatus({
+                    type: 'success',
+                    text: `Google ドライブへ「${addedItem.id}.jpg（${label}）」として自動保存しました！`,
+                  });
+                  extraMsg = isNormalized
+                    ? '（Google ドライブへ3:4正規化画像を自動保存しました）'
+                    : '（※画像正規化に失敗したため、Google ドライブへ元画像を自動保存しました）';
+                } else {
+                  uploadFailed = true;
+                  recordFailedDriveUploads([
+                    { itemId: addedItem.id, label, failedAt: Date.now() },
+                  ]);
+                  setImageUploadStatus({
+                    type: 'error',
+                    text: `ドライブ保存エラー: ${uploadRes.error || '通信エラー'}（端末内 IndexedDB には保存済みです。下のボタンから画像のみ再試行できます）`,
+                  });
+                  extraMsg =
+                    '（※Google ドライブへの画像アップロードに失敗しました。下の「失敗した画像のみ再試行」から画像のみ再送信できます）';
+                }
+              } catch (uploadErr: unknown) {
+                uploadFailed = true;
+                const errMsg = uploadErr instanceof Error ? uploadErr.message : '通信エラー';
+                recordFailedDriveUploads([
+                  { itemId: addedItem.id, label, failedAt: Date.now() },
+                ]);
                 setImageUploadStatus({
                   type: 'error',
-                  text: `ドライブ保存エラー: ${uploadRes.error || '通信エラー'}（端末内には保存済みです）`,
+                  text: `ドライブ保存エラー: ${errMsg}（端末内 IndexedDB には保存済みです。下のボタンから画像のみ再試行できます）`,
                 });
+                extraMsg =
+                  '（※Google ドライブへの画像アップロードに失敗しました。下の「失敗した画像のみ再試行」から画像のみ再送信できます）';
               }
+            } else {
+              extraMsg = isNormalized
+                ? `（端末内 IndexedDB に「${addedItem.id}（3:4正規化版）」として保存完了）`
+                : `（※画像正規化に失敗したため、端末内 IndexedDB に「${addedItem.id}（元画像）」として保存完了）`;
+            }
+
+            // 3. Drive アップロード成功（または未設定）時のみ専用下書き枠を消去
+            if (!uploadFailed) {
+              await clearDraftImage();
+            } else {
+              shouldPreservePhoto = true;
+            }
+          } catch (imgErr: unknown) {
+            console.error('Failed to finalize draft image:', imgErr);
+            shouldPreservePhoto = true;
+            setImageUploadStatus({
+              type: 'error',
+              text: '端末内 IndexedDB への画像保存に失敗しました（下書き写真は保持されています）。',
             });
-            extraMsg = isNormalized
-              ? '（Google ドライブへ3:4正規化画像を自動アップロード中）'
-              : '（※画像正規化に失敗したため、Google ドライブへ元画像を自動アップロード中）';
-          } else {
-            extraMsg = isNormalized
-              ? `（端末内 IndexedDB に「${addedItem.id}（3:4正規化版）」として保存完了）`
-              : `（※画像正規化に失敗したため、端末内 IndexedDB に「${addedItem.id}（元画像）」として保存完了）`;
+            extraMsg = '（※端末内への画像保存に失敗しました）';
           }
-        } catch (imgErr: unknown) {
-          console.error('Failed to finalize draft image:', imgErr);
         }
+
+        const colorStatusNote = !addedItem?.color
+          ? addedItem?.notes?.includes('色の目安：')
+            ? '（色未確定・メモに目安記録済）'
+            : '（色未確定）'
+          : '';
+
+        setImportStatus({
+          type: 'success',
+          message: addedItem
+            ? `「${addedItem.name} (${addedItem.id})」${colorStatusNote}を追加し、相手アイテム ${res.updatedPeersCount || 0}着の相性リストへ自動マージ＆クラウド同期を開始しました！ ${extraMsg}`
+            : 'クローゼットデータを適用し、保存しました！',
+        });
+
+        // フォームのクリーンアップ（Drive送信失敗時は下書き写真のみ保持し、服の二重登録を防止）
+        setJsonInput('');
+        setDraftEditItem(null);
+        setDraftCropBox(null);
+        setOptionalNote('');
+        setIsCategorySwitched(false);
+        if (!shouldPreservePhoto) {
+          setNormalizedPreviewUrl(null);
+          setCurrentBlob(null);
+          setPreviewDataUrl(null);
+          setIsDraftRestored(false);
+        }
+      } else {
+        setImportStatus({
+          type: 'error',
+          message: res.error || 'JSONの検証に失敗しました。形式を確認してください。',
+        });
       }
-
-      const colorStatusNote = !addedItem?.color
-        ? addedItem?.notes?.includes('色の目安：')
-          ? '（色未確定・メモに目安記録済）'
-          : '（色未確定）'
-        : '';
-
-      setImportStatus({
-        type: 'success',
-        message: addedItem
-          ? `「${addedItem.name} (${addedItem.id})」${colorStatusNote}を追加し、相手アイテム ${res.updatedPeersCount || 0}着の相性リストへ自動マージ＆クラウド同期を開始しました！ ${extraMsg}`
-          : 'クローゼットデータを適用し、保存しました！',
-      });
-
-      // フォームのクリーンアップ
-      setJsonInput('');
-      setDraftEditItem(null);
-      setDraftCropBox(null);
-      setNormalizedPreviewUrl(null);
-      setCurrentBlob(null);
-      setPreviewDataUrl(null);
-      setIsDraftRestored(false);
-      setOptionalNote('');
-      setIsCategorySwitched(false);
-    } else {
-      setImportStatus({
-        type: 'error',
-        message: res.error || 'JSONの検証に失敗しました。形式を確認してください。',
-      });
+    } finally {
+      setIsApplyingSingle(false);
     }
   };
 
@@ -1060,20 +1111,7 @@ ${wifeNgSummary}
       }
 
       // 修正1: 失敗した着の画像アップロード情報を永続化し、ページ再読み込み後も再試行可能にする
-      if (newFailedUploads.length > 0) {
-        const mergedMap = new Map<string, FailedDriveUploadItem>();
-        for (const item of failedDriveUploads) {
-          mergedMap.set(item.itemId, item);
-        }
-        for (const item of newFailedUploads) {
-          mergedMap.set(item.itemId, item);
-        }
-        const updatedFailed = Array.from(mergedMap.values());
-        setFailedDriveUploads(updatedFailed);
-        if (typeof window !== 'undefined' && window.localStorage) {
-          saveFailedDriveUploadsToStorage(window.localStorage, updatedFailed);
-        }
-      }
+      recordFailedDriveUploads(newFailedUploads);
 
       if (gasConfig.webAppUrl && appliedResults.length > 0) {
         if (newFailedUploads.length === 0) {
@@ -2564,10 +2602,20 @@ ${wifeNgSummary}
           {!draftBatchGarments && (
             <button
               onClick={handleApplyJson}
-              className="w-full min-h-[44px] py-3 px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
+              disabled={isApplyingSingle}
+              className="w-full min-h-[44px] py-3 px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
             >
-              <Check className="w-4 h-4" />
-              <span>💾 JSONを適用して自動マージ・保存</span>
+              {isApplyingSingle ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>適用・保存中...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="w-4 h-4" />
+                  <span>💾 JSONを適用して自動マージ・保存</span>
+                </>
+              )}
             </button>
           )}
         </div>

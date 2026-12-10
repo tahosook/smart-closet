@@ -2257,6 +2257,27 @@ export function parseFailedDriveUploads(rawJson: string | null): FailedDriveUplo
 }
 
 /**
+ * 既存の失敗リストと新規失敗項目を itemId（大文字正規化）基準でマージする純粋関数
+ */
+export function mergeFailedDriveUploads(
+  existing: FailedDriveUploadItem[],
+  incoming: FailedDriveUploadItem[]
+): FailedDriveUploadItem[] {
+  const mergedMap = new Map<string, FailedDriveUploadItem>();
+  for (const item of existing || []) {
+    if (!item || typeof item.itemId !== 'string' || !item.itemId.trim()) continue;
+    const normId = item.itemId.trim().toUpperCase();
+    mergedMap.set(normId, { ...item, itemId: normId });
+  }
+  for (const item of incoming || []) {
+    if (!item || typeof item.itemId !== 'string' || !item.itemId.trim()) continue;
+    const normId = item.itemId.trim().toUpperCase();
+    mergedMap.set(normId, { ...item, itemId: normId });
+  }
+  return Array.from(mergedMap.values());
+}
+
+/**
  * localStorage または ストレージ互換オブジェクトへ失敗リストを永続化（空ならキーを削除）
  */
 export function saveFailedDriveUploadsToStorage(
