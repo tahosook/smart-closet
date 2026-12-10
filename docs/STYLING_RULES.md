@@ -55,7 +55,8 @@
 2. **推薦リストとNGリストの排他性:**
    - 同一のIDが `officeRecommendIds` / `remoteRecommendIds` と `ngIds` の双方に同時に存在してはならない。
 3. **ブラウザで登録された「奥様NG」の優先:**
-   - ユーザーがブラウザ上で `🚨 奥様NG` に登録した組み合わせは、`closet.json` の静的設定よりも優先され、次回JSONエクスポート時に `ngIds` へマージされる。
+   - ユーザーがブラウザ上で `🚨 奥様NG` に登録した組み合わせは、`closet.json` の静的設定よりも優先して除外される。
+   - なお、管理タブのバックアップ JSON（`ClosetBackupData`）エクスポート時は解除不能事故を防ぐため `items[].ngIds` へはマージせず、独立した `wifeNgPairs` 配列として分離保持される（Git 正本 `src/data/closet.json` へ服マスタのみ反映する場合は `items` のみを更新し、個人記録である `wearHistory`・`wifeNgPairs` は含めない）。
 
 ---
 

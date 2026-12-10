@@ -44,7 +44,9 @@ npm run validate-data
 4. Gemini から返ってきた1着分の JSON をアプリの入力欄に貼り付け、インライン確認パネルで内容を確認する。
 5. **［💾 JSONを適用して自動マージ・保存］** をタップする。
    - 服データがローカルに保存されると同時に、写真も確定ID（`S10` や `P16`）で IndexedDB に本保存され、GAS 連携済みの場合は Google ドライブへ `{ID}.jpg` として自動アップロードされます。
-6. Git の正本（`src/data/closet.json`）にも永続化する場合は、「管理」タブの「💾 データバックアップ」アコーディオンから **［JSON保存］** でダウンロードし、リポジトリの `src/data/closet.json` に上書きしてコミット＆プッシュする。
+6. バックアップ JSON の取得・Git 正本（`src/data/closet.json`）への反映:
+   - **端末データの完全バックアップ:** 「管理」タブの「💾 データバックアップ」アコーディオンから **［JSON保存］** を実行すると、服データ（`items`、奥様NG未マージ）に加えて個人の **着用履歴（`wearHistory`）** と **奥様NG一覧（`wifeNgPairs`）** を含む `ClosetBackupData` 形式の JSON がダウンロードされます（復元は同アコーディオンの復元 UI から実行）。
+   - **Git 正本（`src/data/closet.json`）へ服マスタのみ反映する場合の注意:** ダウンロードしたバックアップ JSON をそのまま `src/data/closet.json` に上書きコミットすると、個人の着用履歴や奥様NG記録まで公開 Git リポジトリに混入します。Git へ反映する場合は、服配列 `items`（および必要に応じて `updatedAt`）のみを `src/data/closet.json` に反映し、`wearHistory` と `wifeNgPairs` は含めずにコミット＆プッシュしてください。
 
 *※ 写真を手動で Google ドライブフォルダにアップロードした場合は、アプリの雲アイコンから［今すぐ同期］（または詳細・復旧の［写真データだけ再チェックする］）をタップして取り込むことも可能です。*
 
@@ -142,7 +144,7 @@ Pixel 9a と Mac mini の間で着用履歴・奥様NGを完全自動同期し�
 ### ステップ 7: 写真同期用 Google ドライブフォルダの設定（任意・写真同期利用時）
 1. Google ドライブで服の写真を格納する非公開フォルダ（例: `SmartCloset_Photos`）を作成します。
 2. フォルダの URL（`https://drive.google.com/drive/folders/<フォルダID>`）から **フォルダ ID** をコピーします。
-3. アプリの雲アイコン（クラウド同期モーダル）を開き、「Google ドライブ画像同期」欄の「ドライブフォルダ ID」に貼り付けて保存します（またはスプレッドシートの `meta_config` シートに `imageFolderId` として登録）。
+3. スプレッドシートの `meta_config` シートを開き、A列に `imageFolderId`、B列にコピーした **フォルダ ID** を登録します（※フォルダ ID の唯一の正本は `meta_config` シートであり、アプリ側のクラウド同期モーダル ＞「接続設定」内の「Google ドライブ画像フォルダ ID」欄は誤上書き防止のため表示専用です）。
 4. 「今すぐ同期」を押すと、ドライブ内の写真（`S1.jpg` 等）が端末の IndexedDB にダウンロード・キャッシュされます。
 
 > [!TIP]
@@ -185,3 +187,6 @@ Cloudflare Access で認証されたユーザーに対して、同一オリジ�
 - **[docs/OPERATIONS.md](docs/OPERATIONS.md):** インフラ構成・接続関係・Cloudflare Zero Trust / OAuth 設定実績・運用ランブック。
 - **[docs/SPECIFICATION.md](docs/SPECIFICATION.md):** 画面仕様・レスポンシブ要件・データモデル・推薦ロジック詳細定義書。
 - **[docs/STYLING_RULES.md](docs/STYLING_RULES.md):** 40代男性の鉄壁3原則（配色・柄・TPO）・初期24着偏り分析・買い足し指針。
+- **[docs/OUTERWEAR_UX_DESIGN.md](docs/OUTERWEAR_UX_DESIGN.md):** 朝モード「羽織り」選択 UX 改訂（PR #51–#52）の設計決定アーカイブ（現行仕様の正本は `FEATURE_MAP.md` と `SPECIFICATION.md`）。
+- **[docs/CODEBASE_AUDIT_2026_12_10.md](docs/CODEBASE_AUDIT_2026_12_10.md):** コードベース全体監査レポート（2026-12-10）。
+- **[docs/REFACTORING_PLAN_2026_12.md](docs/REFACTORING_PLAN_2026_12.md):** 監査対応 Step 1〜5 実施計画設計書（PR 分割・不変条件・完了条件）。
