@@ -3,8 +3,8 @@
 本ドキュメントは、Smart Closet (`smart-closet`) の画面仕様、レスポンシブ設計、データモデル、および推薦・冷却ロジックを明文化した仕様書である。
 
 > [!NOTE]
-> **全体見直しの基準書（地図ドキュメント）と個別UX設計書について:**
-> 機能の棚卸し、各機能の本拠地と線引き（存続／文脈ショートカット／統合／削除済）、設計原則4つ、全体見直し2層化（クイック見直し／フル見直し）、および全画面の統一用語集については、**[docs/FEATURE_MAP.md](./FEATURE_MAP.md)** を参照のこと。朝モードの羽織り選択 UX およびアプリ全体の折りたたみ整理の詳細設計は **[docs/OUTERWEAR_UX_DESIGN.md](./OUTERWEAR_UX_DESIGN.md)** を正本とする。本仕様書は承認済み仕様を記述する。
+> **全体見直しの基準書（地図ドキュメント）と個別UX設計アーカイブについて:**
+> 機能の棚卸し、各機能の本拠地と線引き（存続／文脈ショートカット／統合／削除済）、設計原則4つ、全体見直し2層化（クイック見直し／フル見直し）、および全画面の統一用語集については、**[docs/FEATURE_MAP.md](./FEATURE_MAP.md)** を参照のこと。朝モード羽織り選択 UX 改訂（PR #51–#52）の設計経緯アーカイブは **[docs/OUTERWEAR_UX_DESIGN.md](./OUTERWEAR_UX_DESIGN.md)** を参照のこと。現行アプリの承認済み仕様の正本は `docs/FEATURE_MAP.md` §1〜§4 および本仕様書である。
 
 ---
 
@@ -251,7 +251,7 @@
 | **`GetImageSyncPlan*` / `FetchImages*`** | Google ドライブ画像同期（Phase 1〜2）の差分プラン策定・分割取得インターフェース（Issue #4: neededItemIds 分のファイル情報引渡しによるフォルダ再走査回避対応）。 |
 | **`UploadImageRequest` / `Response`** | 新規服追加時の端末下書き写真から Google ドライブへの直接自動アップロード用インターフェース。 |
 | **`ItemCompatibilityStats` / `WardrobeAnalysisResult`** | 相性マトリクス画面（Tab 3）におけるワードローブ健全性サマリーおよびボトルネック判定データ構造。 |
-| **`FilterOption` / `*Filter`** | 全画面（朝モード、管理写真一覧、相性マトリクス、ワードローブ整理）の統一フィルター型定義（`closetDomain.ts` が唯一の正本）。 |
+| **`FilterOption` / `*Filter`** | 管理写真一覧・相性マトリクス・ワードローブ整理の統一フィルター型定義（`closetDomain.ts` が唯一の正本。朝モードの2択ピルは PR #52 で撤去済み）。 |
 | **`BootstrapConfigResponse`** | Cloudflare Pages Functions (`/api/bootstrap-config`) からのゼロ入力設定配布インターフェース。 |
 
 ---
