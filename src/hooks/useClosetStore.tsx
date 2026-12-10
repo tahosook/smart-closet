@@ -86,7 +86,9 @@ export interface ClosetStoreContextType {
   yesterdayWornPantsIds: Set<string>;
   wifeNgPairs: WifeNgPair[];
   syncStatus: SyncStatus;
+  isDirty: boolean;
   gasConfig: GasSyncConfig;
+  getLatestGasConfig: () => GasSyncConfig;
   lastSyncError: string | null;
   isNgPair: (shirtId: string, pantsId: string) => { isNg: boolean; reason: string; isWifeNg: boolean };
   getRecommendationsForShirt: (shirtId: string, scene: SceneMode) => {
@@ -232,7 +234,23 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() => {
     return gasConfig.webAppUrl ? 'idle' : 'unconfigured';
   });
+  const [isDirty, setIsDirty] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.SYNC_DIRTY) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
+
+  const setDirtyFlag = useCallback((dirty: boolean) => {
+    if (dirty) {
+      localStorage.setItem(STORAGE_KEYS.SYNC_DIRTY, 'true');
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.SYNC_DIRTY);
+    }
+    setIsDirty(dirty);
+  }, []);
 
   // Sync state refs & mutation sequence tracking to prevent stale closures and race conditions
   const mutationSeqRef = useRef<number>(0);
@@ -394,15 +412,15 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
 
       if (reconcileResult.stillDirty) {
-        localStorage.setItem(STORAGE_KEYS.SYNC_DIRTY, 'true');
+        setDirtyFlag(true);
         pendingPushRef.current = true;
         setSyncStatus('syncing');
       } else {
-        localStorage.removeItem(STORAGE_KEYS.SYNC_DIRTY);
+        setDirtyFlag(false);
         setSyncStatus('synced');
       }
     },
-    []
+    [setDirtyFlag]
   );
 
   const pushToGas = useCallback(async (): Promise<boolean> => {
@@ -512,7 +530,7 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       console.warn('GAS Push failed (will retry on next connection):', err);
       setLastSyncError(err?.message || '同期通信エラー');
       setSyncStatus(navigator.onLine ? 'error' : 'offline_pending');
-      localStorage.setItem(STORAGE_KEYS.SYNC_DIRTY, 'true');
+      setDirtyFlag(true);
       return false;
     } finally {
       inFlightRef.current = false;
@@ -523,7 +541,7 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }, 50);
       }
     }
-  }, [applyReconcileResult]);
+  }, [applyReconcileResult, setDirtyFlag]);
 
   const pullFromGas = useCallback(async (): Promise<boolean> => {
     const { webAppUrl, secretToken } = stateRef.current.gasConfig;
@@ -610,7 +628,7 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [pushToGas, applyReconcileResult]);
 
   const triggerBackgroundPush = useCallback(() => {
-    localStorage.setItem(STORAGE_KEYS.SYNC_DIRTY, 'true');
+    setDirtyFlag(true);
     if (stateRef.current.gasConfig.webAppUrl && stateRef.current.gasConfig.autoSync) {
       if (inFlightRef.current) {
         pendingPushRef.current = true;
@@ -620,7 +638,11 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }, 50);
       }
     }
-  }, [pushToGas]);
+  }, [pushToGas, setDirtyFlag]);
+
+  const getLatestGasConfig = useCallback((): GasSyncConfig => {
+    return stateRef.current.gasConfig;
+  }, []);
 
   const commitCustomClosetData = useCallback(
     (
@@ -1302,7 +1324,9 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       yesterdayWornPantsIds,
       wifeNgPairs,
       syncStatus,
+      isDirty,
       gasConfig,
+      getLatestGasConfig,
       lastSyncError,
       isNgPair,
       getRecommendationsForShirt,
@@ -1337,7 +1361,9 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       yesterdayWornPantsIds,
       wifeNgPairs,
       syncStatus,
+      isDirty,
       gasConfig,
+      getLatestGasConfig,
       lastSyncError,
       isNgPair,
       getRecommendationsForShirt,
