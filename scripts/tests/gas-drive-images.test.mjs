@@ -2,6 +2,13 @@ import vm from 'node:vm';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGasEnvironment } from './helpers/gas-test-helpers.mjs';
+import {
+  VALID_PHOTO_IDS_STORAGE_KEY,
+  clearLocalPhotoCache,
+  inspectLocalPhotoStatus,
+  runUnifiedSyncFlow,
+  syncDriveImages,
+} from '../../src/utils/imageSyncService.ts';
 
 describe('GAS Google Drive Image Sync, Upload & Delete', () => {
   test('TC 12: Google Drive image sync (getImageSyncPlan & fetchImages) and folder switch partial failure regression', () => {
@@ -705,5 +712,293 @@ describe('GAS Google Drive Image Sync, Upload & Delete', () => {
     assert.deepEqual(deleteRes.deletedItemIds, ['S1']);
     assert.deepEqual(deleteRes.notFoundItemIds, ['P99']);
     assert.deepEqual(trashedNames, ['S1.jpg']);
+  });
+
+  test('TC 46: imageSyncService folder switch, chunked fetch partial failure retry, prune safety guard & unified sync flow', async () => {
+    const createMockStorage = (initial = {}) => {
+      const store = new Map(Object.entries(initial));
+      return {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, v),
+        removeItem: (k) => store.delete(k),
+      };
+    };
+
+    // 1. inspectLocalPhotoStatus: folder difference, missing valid ID, timestamp check, unset folder
+    const statusUnset = await inspectLocalPhotoStatus(
+      { imageFolderId: undefined, imagesLastUpdatedAt: 5000 },
+      { getAllImageKeysFn: async () => ['S1', 'P1'] }
+    );
+    assert.deepEqual(statusUnset, { localImageCount: 2, hasPhotoUpdate: false });
+
+    const statusFolderDiff = await inspectLocalPhotoStatus(
+      { imageFolderId: 'folder-B', imagesLastUpdatedAt: 1000 },
+      {
+        getAllImageKeysFn: async () => ['S1'],
+        getLocalImageMetaFn: async () => ({ S1: 2000 }),
+        getSyncedFolderIdFn: () => 'folder-A',
+        storage: createMockStorage({ [VALID_PHOTO_IDS_STORAGE_KEY]: '["S1"]' }),
+      }
+    );
+    assert.equal(statusFolderDiff.hasPhotoUpdate, true);
+
+    const statusMissingValid = await inspectLocalPhotoStatus(
+      { imageFolderId: 'folder-A', imagesLastUpdatedAt: 1000 },
+      {
+        getAllImageKeysFn: async () => ['S1'],
+        getLocalImageMetaFn: async () => ({ S1: 2000 }),
+        getSyncedFolderIdFn: () => 'folder-A',
+        storage: createMockStorage({ [VALID_PHOTO_IDS_STORAGE_KEY]: '["S1","P1"]' }),
+      }
+    );
+    assert.equal(statusMissingValid.hasPhotoUpdate, true);
+
+    const statusUpToDate = await inspectLocalPhotoStatus(
+      { imageFolderId: 'folder-A', imagesLastUpdatedAt: 2000 },
+      {
+        getAllImageKeysFn: async () => ['S1', 'P1'],
+        getLocalImageMetaFn: async () => ({ S1: 2000, P1: 2000 }),
+        getSyncedFolderIdFn: () => 'folder-A',
+        storage: createMockStorage({ [VALID_PHOTO_IDS_STORAGE_KEY]: '["S1","P1"]' }),
+      }
+    );
+    assert.deepEqual(statusUpToDate, { localImageCount: 2, hasPhotoUpdate: false });
+
+    // 2. syncDriveImages: folder switch clears cache + 7 items split into 6+1 chunks + Issue #4 files forwarded
+    const events = [];
+    const savedBatches = [];
+    const storage2 = createMockStorage();
+    let syncedFolderSaved = null;
+
+    const sevenIds = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'P1'];
+    const planFiles = Object.fromEntries(
+      sevenIds.map((id) => [id, { fileId: `file_${id}`, modifiedTime: 5000 }])
+    );
+
+    const switchRes = await syncDriveImages(
+      {
+        webAppUrl: 'https://example.com/exec',
+        secretToken: 'tok',
+        folderId: 'folder-new',
+        onProgress: (txt) => events.push(`progress:${txt}`),
+      },
+      {
+        getSyncedFolderIdFn: () => 'folder-old',
+        setSyncedFolderIdFn: (f) => {
+          syncedFolderSaved = f;
+        },
+        getLocalImageMetaFn: async () => ({ S99: 9999 }),
+        clearAllImagesFn: async () => {
+          events.push('clearAllImages');
+        },
+        dataUrlToBlobFn: async (url) => ({ size: url.length }),
+        saveImageBlobsFn: async (blobs, ts) => {
+          savedBatches.push({ keys: Object.keys(blobs), ts });
+          events.push(`save:${Object.keys(blobs).join(',')}`);
+        },
+        pruneImagesFn: async (validIds) => {
+          events.push(`prune:${validIds.length}`);
+          return { prunedIds: [], skipped: false };
+        },
+        getAllImageKeysFn: async () => sevenIds,
+        storage: storage2,
+        fetchFn: async (_url, init) => {
+          const body = JSON.parse(init.body);
+          if (body.action === 'getImageSyncPlan') {
+            assert.deepEqual(
+              body.localMeta,
+              {},
+              'Folder switch must clear localMeta passed to getImageSyncPlan'
+            );
+            return {
+              ok: true,
+              json: async () => ({
+                ok: true,
+                validItemIds: sevenIds,
+                neededItemIds: sevenIds,
+                imagesLastUpdatedAt: 5000,
+                warnings: ['HEIC warning'],
+                files: planFiles,
+              }),
+            };
+          }
+          if (body.action === 'fetchImages') {
+            events.push(`fetch:${body.itemIds.join(',')}`);
+            assert.equal(Object.keys(body.files).length, body.itemIds.length);
+            return {
+              ok: true,
+              json: async () => ({
+                ok: true,
+                images: Object.fromEntries(body.itemIds.map((id) => [id, `data:img/${id}`])),
+                timestamps: Object.fromEntries(body.itemIds.map((id) => [id, 5000])),
+              }),
+            };
+          }
+          throw new Error(`Unexpected action: ${body.action}`);
+        },
+      }
+    );
+
+    assert.equal(switchRes.ok, true);
+    assert.equal(switchRes.updatedCount, 7);
+    assert.equal(syncedFolderSaved, 'folder-new');
+    assert.deepEqual(JSON.parse(storage2.getItem(VALID_PHOTO_IDS_STORAGE_KEY)), sevenIds);
+    assert.deepEqual(switchRes.warnings, ['HEIC warning']);
+    assert.equal(savedBatches.length, 2);
+    assert.equal(savedBatches[0].keys.length, 6);
+    assert.equal(savedBatches[1].keys.length, 1);
+    assert.ok(events.indexOf('clearAllImages') < events.indexOf('fetch:S1,S2,S3,S4,S5,S6'));
+
+    // 3. Partial chunk failure must not commit syncedFolderId / valid_photo_ids or run prune
+    const partialStorage = createMockStorage({ [VALID_PHOTO_IDS_STORAGE_KEY]: '["OLD"]' });
+    let partialSyncedFolder = 'folder-old';
+    let pruneCalledOnFail = false;
+
+    const partialRes = await syncDriveImages(
+      {
+        webAppUrl: 'https://example.com/exec',
+        secretToken: 'tok',
+        folderId: 'folder-old',
+      },
+      {
+        getSyncedFolderIdFn: () => 'folder-old',
+        setSyncedFolderIdFn: (f) => {
+          partialSyncedFolder = f;
+        },
+        getLocalImageMetaFn: async () => ({}),
+        clearAllImagesFn: async () => {},
+        dataUrlToBlobFn: async (url) => ({ size: url.length }),
+        saveImageBlobsFn: async () => {},
+        pruneImagesFn: async () => {
+          pruneCalledOnFail = true;
+          return { prunedIds: [], skipped: false };
+        },
+        getAllImageKeysFn: async () => [],
+        storage: partialStorage,
+        fetchFn: async (_url, init) => {
+          const body = JSON.parse(init.body);
+          if (body.action === 'getImageSyncPlan') {
+            return {
+              ok: true,
+              json: async () => ({
+                ok: true,
+                validItemIds: sevenIds,
+                neededItemIds: sevenIds,
+                imagesLastUpdatedAt: 6000,
+              }),
+            };
+          }
+          if (body.itemIds.includes('P1')) {
+            return { ok: false, status: 500, json: async () => ({ ok: false }) };
+          }
+          return {
+            ok: true,
+            json: async () => ({
+              ok: true,
+              images: Object.fromEntries(body.itemIds.map((id) => [id, `data:${id}`])),
+              timestamps: Object.fromEntries(body.itemIds.map((id) => [id, 6000])),
+            }),
+          };
+        },
+      }
+    );
+    assert.equal(partialRes.ok, false);
+    assert.match(partialRes.error, /HTTPエラー 500/);
+    assert.equal(partialSyncedFolder, 'folder-old');
+    assert.equal(partialStorage.getItem(VALID_PHOTO_IDS_STORAGE_KEY), '["OLD"]');
+    assert.equal(pruneCalledOnFail, false);
+
+    // 4. pruneImages safety guard respects user confirmation decision
+    const pruneCalls = [];
+    const confirmAcceptedRes = await syncDriveImages(
+      {
+        webAppUrl: 'https://example.com/exec',
+        secretToken: 'tok',
+        folderId: 'folder-a',
+        confirmPrune: async (msg, reason) => {
+          assert.equal(reason, 'rapid_decrease');
+          assert.ok(msg.includes('大幅に減少'));
+          return true;
+        },
+      },
+      {
+        getSyncedFolderIdFn: () => 'folder-a',
+        setSyncedFolderIdFn: () => {},
+        getLocalImageMetaFn: async () => ({ S1: 1000 }),
+        pruneImagesFn: async (_ids, force = false) => {
+          pruneCalls.push(force);
+          if (!force) return { prunedIds: [], skipped: true, reason: 'rapid_decrease' };
+          return { prunedIds: ['S2', 'S3'], skipped: false };
+        },
+        getAllImageKeysFn: async () => ['S1'],
+        storage: createMockStorage(),
+        fetchFn: async () => ({
+          ok: true,
+          json: async () => ({
+            ok: true,
+            validItemIds: ['S1'],
+            neededItemIds: [],
+            imagesLastUpdatedAt: 1000,
+          }),
+        }),
+      }
+    );
+    assert.equal(confirmAcceptedRes.ok, true);
+    assert.equal(confirmAcceptedRes.prunedCount, 2);
+    assert.deepEqual(pruneCalls, [false, true]);
+
+    // 5. clearLocalPhotoCache removes stored valid IDs and clears IndexedDB store
+    const clearStorage = createMockStorage({ [VALID_PHOTO_IDS_STORAGE_KEY]: '["S1"]' });
+    let clearedDb = false;
+    await clearLocalPhotoCache({
+      clearAllImagesFn: async () => {
+        clearedDb = true;
+      },
+      storage: clearStorage,
+    });
+    assert.equal(clearedDb, true);
+    assert.equal(clearStorage.getItem(VALID_PHOTO_IDS_STORAGE_KEY), null);
+
+    // 6. runUnifiedSyncFlow ordering & abort on push failure
+    const order = [];
+    const dirtySuccess = await runUnifiedSyncFlow({
+      isDirty: true,
+      pushToGas: async () => {
+        order.push('push');
+        return true;
+      },
+      pullFromGas: async () => {
+        order.push('pull');
+        return true;
+      },
+      getLatestFolderId: () => 'folder-latest',
+      syncImagesFn: async (fid) => {
+        order.push(`images:${fid}`);
+        return true;
+      },
+    });
+    assert.equal(dirtySuccess.ok, true);
+    assert.deepEqual(order, ['push', 'pull', 'images:folder-latest']);
+
+    const failOrder = [];
+    const dirtyPushFail = await runUnifiedSyncFlow({
+      isDirty: true,
+      pushToGas: async () => {
+        failOrder.push('push');
+        return false;
+      },
+      pullFromGas: async () => {
+        failOrder.push('pull');
+        return true;
+      },
+      getLatestFolderId: () => 'folder-latest',
+      syncImagesFn: async () => {
+        failOrder.push('images');
+        return true;
+      },
+    });
+    assert.equal(dirtyPushFail.ok, false);
+    assert.equal(dirtyPushFail.stage, 'data');
+    assert.deepEqual(failOrder, ['push']);
   });
 });

@@ -22,20 +22,11 @@ import {
 } from 'lucide-react';
 import { useClosetStore, generateSecretToken } from '../hooks/useClosetStore';
 import {
-  getLocalImageMeta,
-  saveImageBlobs,
-  pruneImages,
-  clearAllImages,
-  dataUrlToBlob,
-  getAllImageKeys,
-  getSyncedFolderId,
-  setSyncedFolderId,
-} from '../utils/imageStore';
-import {
-  GetImageSyncPlanResponse,
-  FetchImagesResponse,
-  DriveImageFileInfo,
-} from '../types/closet';
+  clearLocalPhotoCache,
+  inspectLocalPhotoStatus,
+  runUnifiedSyncFlow,
+  syncDriveImages,
+} from '../utils/imageSyncService';
 import { copyTextToClipboard, type CopyFeedbackStatus } from '../utils/clipboard';
 import GAS_SCRIPT_TEMPLATE from '../../gas/Code.gs?raw';
 
@@ -47,7 +38,9 @@ interface GasSyncModalProps {
 export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) => {
   const {
     syncStatus,
+    isDirty,
     gasConfig,
+    getLatestGasConfig,
     lastSyncError,
     updateGasConfig,
     pullFromGas,
@@ -110,43 +103,12 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
   // 写真の更新有無とローカル保存枚数の軽量ローカル判定（通信なし）
   const refreshPhotoStatus = React.useCallback(async () => {
     try {
-      const keys = await getAllImageKeys();
-      setLocalImageCount(keys.length);
-
-      const targetFolder = gasConfig.imageFolderId;
-      if (!targetFolder) {
-        setHasPhotoUpdate(false);
-        return;
-      }
-
-      const localMeta = await getLocalImageMeta();
-      const syncedFolder = getSyncedFolderId();
-      const timestamps = Object.values(localMeta);
-      const maxLocalTs = timestamps.length > 0 ? Math.max(...timestamps) : 0;
-      const remoteTs = gasConfig.imagesLastUpdatedAt || 0;
-      const isFolderDifferent = Boolean(syncedFolder && syncedFolder !== targetFolder);
-
-      // GAS の同期プラン策定で確認された有効写真ID一覧があれば、その中でのローカル欠落を判定
-      // ※ シルエット表示の服（写真を持たないアイテム）が存在するため、closetData 全体との比較は行わない
-      let hasMissingValidItems = false;
-      try {
-        const rawValidIds = localStorage.getItem('smart_closet_valid_photo_ids');
-        if (rawValidIds) {
-          const validIds: string[] = JSON.parse(rawValidIds);
-          if (Array.isArray(validIds) && validIds.length > 0) {
-            hasMissingValidItems = validIds.some((id) => !keys.includes(id));
-          }
-        }
-      } catch {
-        // fallback to false
-      }
-
-      const needsUpdate =
-        isFolderDifferent ||
-        hasMissingValidItems ||
-        (remoteTs > 0 && (keys.length === 0 || remoteTs > maxLocalTs));
-
-      setHasPhotoUpdate(needsUpdate);
+      const status = await inspectLocalPhotoStatus({
+        imageFolderId: gasConfig.imageFolderId,
+        imagesLastUpdatedAt: gasConfig.imagesLastUpdatedAt,
+      });
+      setLocalImageCount(status.localImageCount);
+      setHasPhotoUpdate(status.hasPhotoUpdate);
     } catch (e) {
       console.warn('Failed to inspect photo status', e);
     }
@@ -199,257 +161,84 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
     setTimeout(() => setSaveSuccess(false), 2000);
   };
 
-  // Google ドライブ画像同期コントローラー（既存の安全弁・フォルダ切替・チャンク取得・確認ダイアログをすべて完全保持）
+  // Google ドライブ画像同期コントローラー（同期エンジンへ委譲）
   const handleSyncImages = async (folderIdOverride?: string): Promise<boolean> => {
-    const webAppUrl = urlInput.trim() || gasConfig.webAppUrl;
-    if (!webAppUrl) {
-      setImageSyncResult({
-        type: 'error',
-        text: '先に Web アプリ URL を設定してください。',
-      });
-      return false;
-    }
-
+    const webAppUrl = (urlInput.trim() || gasConfig.webAppUrl).trim();
     const folderId = (folderIdOverride || gasConfig.imageFolderId || '').trim();
-    if (!folderId) {
-      setImageSyncResult({
-        type: 'error',
-        text: 'Google ドライブの画像フォルダ ID が未設定です。スプレッドシートの meta_config シートで設定してください。',
-      });
-      return false;
-    }
 
-    setIsImageSyncing(true);
-    setImageSyncProgress('同期プランを策定中...');
-    setImageSyncResult(null);
+    if (webAppUrl && folderId) {
+      setIsImageSyncing(true);
+      setImageSyncProgress('同期プランを策定中...');
+      setImageSyncResult(null);
+    }
 
     try {
-      // 1. 端末の同期元フォルダ ID と現在のフォルダ ID を比較
-      // 異なるフォルダに切り替わった場合は、古いフォルダの画像メタを使わず空にして全件再取得
-      const lastSyncedFolderId = getSyncedFolderId();
-      const isDifferentFolder = Boolean(lastSyncedFolderId && lastSyncedFolderId !== folderId);
-      const localMeta = isDifferentFolder ? {} : await getLocalImageMeta();
-
-      // 同期プランの策定リクエスト
-      const planRes = await fetch(webAppUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          action: 'getImageSyncPlan',
-          token: tokenInput.trim() || gasConfig.secretToken,
-          imageFolderId: folderId,
-          localMeta,
-        }),
+      const res = await syncDriveImages({
+        webAppUrl,
+        secretToken: tokenInput.trim() || gasConfig.secretToken,
+        folderId,
+        onProgress: setImageSyncProgress,
+        confirmPrune: (msg) => window.confirm(msg),
       });
 
-      if (!planRes.ok) throw new Error(`HTTPエラー ${planRes.status}`);
-      const planData: GetImageSyncPlanResponse = await planRes.json();
-      if (!planData.ok) throw new Error(planData.error || 'プラン策定エラー');
-
-      const {
-        validItemIds,
-        neededItemIds,
-        imagesLastUpdatedAt,
-        warnings: planWarnings,
-        files: planFiles,
-      } = planData;
-      const allWarnings: string[] = [];
-      if (planWarnings && planWarnings.length > 0) {
-        allWarnings.push(...planWarnings);
-      }
-
-      // フォルダ切替時かつ新フォルダに有効な画像が存在する場合、
-      // 取得失敗アイテムに旧画像が残るのを防ぐため、チャンク取得前に端末キャッシュを全消去
-      // (新フォルダが空の場合は誤消去防止のため既存の確認ダイアログフローに任せる)
-      if (isDifferentFolder && validItemIds.length > 0) {
-        setImageSyncProgress('旧フォルダのキャッシュをクリア中...');
-        await clearAllImages();
-      }
-
-      // 2. チャンク取得 (6件ずつ)
-      const CHUNK_SIZE = 6;
-      let fetchedCount = 0;
-
-      for (let i = 0; i < neededItemIds.length; i += CHUNK_SIZE) {
-        const chunk = neededItemIds.slice(i, i + CHUNK_SIZE);
-        setImageSyncProgress(`写真を取得中... (${fetchedCount}/${neededItemIds.length}枚)`);
-
-        // プランで受け取ったファイル情報をチャンクごとに抽出して引き渡す (Issue #4: フォルダ再走査のスキップ)
-        let chunkFiles: Record<string, DriveImageFileInfo> | undefined = undefined;
-        if (planFiles) {
-          chunkFiles = {};
-          for (const id of chunk) {
-            const fileInfo = planFiles[id] || planFiles[id.toUpperCase()];
-            if (fileInfo) {
-              chunkFiles[id.toUpperCase()] = fileInfo;
-            }
-          }
-        }
-
-        const fetchRes = await fetch(webAppUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'fetchImages',
-            token: tokenInput.trim() || gasConfig.secretToken,
-            imageFolderId: folderId,
-            itemIds: chunk,
-            ...(chunkFiles ? { files: chunkFiles } : {}),
-          }),
+      if (!res.ok) {
+        setImageSyncResult({
+          type: 'error',
+          text: res.error || '写真同期中にエラーが発生しました',
         });
-
-        if (!fetchRes.ok) throw new Error(`HTTPエラー ${fetchRes.status}`);
-        const fetchData: FetchImagesResponse = await fetchRes.json();
-        if (!fetchData.ok) throw new Error(fetchData.error || '写真取得エラー');
-
-        if (fetchData.warnings && fetchData.warnings.length > 0) {
-          allWarnings.push(...fetchData.warnings);
-        }
-
-        // Blob 変換と保存
-        const blobsMap: Record<string, Blob> = {};
-        for (const [id, dataUrl] of Object.entries(fetchData.images)) {
-          blobsMap[id] = await dataUrlToBlob(dataUrl);
-        }
-        await saveImageBlobs(blobsMap, fetchData.timestamps);
-
-        fetchedCount += chunk.length;
-        setImageSyncProgress(
-          `写真を取得中... (${Math.min(fetchedCount, neededItemIds.length)}/${neededItemIds.length}枚)`
-        );
+        return false;
       }
 
-      // 3. 安全弁付き Prune (削除伝播)
-      setImageSyncProgress('ローカル画像の整合性を確認中...');
-      let pruneRes = await pruneImages(validItemIds);
-
-      if (pruneRes.skipped) {
-        let confirmMsg = '';
-        if (pruneRes.reason === 'empty_valid_ids') {
-          confirmMsg =
-            'Google ドライブ上に写真が見つかりません。端末に保存されている写真をすべて削除して初期状態（SVG）に戻しますか？';
-        } else if (pruneRes.reason === 'rapid_decrease') {
-          confirmMsg =
-            'ドライブ上の写真が端末保持数より大幅に減少しています。端末側の写真を一括削除して同期しますか？';
-        }
-        if (confirmMsg && window.confirm(confirmMsg)) {
-          pruneRes = await pruneImages(validItemIds, true);
-        }
-      }
-
-      // 4. 同期成功後に同期元フォルダ ID と有効写真 ID 一覧を保存
-      setSyncedFolderId(folderId);
-      try {
-        localStorage.setItem('smart_closet_valid_photo_ids', JSON.stringify(validItemIds));
-      } catch {
-        // quota ignore
-      }
-
-      // 設定のローカル更新
-      updateGasConfig({
-        imageFolderId: folderId,
-        imagesLastUpdatedAt,
-      });
-
-      const totalLocal = (await getAllImageKeys()).length;
-      let summary =
-        neededItemIds.length > 0
-          ? `写真同期完了: ${neededItemIds.length}枚の写真を更新しました（現在${totalLocal}着分保持）`
-          : `写真データはすべて最新です（全${totalLocal}着分保持）`;
-      if (pruneRes.prunedIds.length > 0) {
-        summary += `、${pruneRes.prunedIds.length}枚の不要な写真を整理しました`;
+      if (res.imageFolderId) {
+        updateGasConfig({
+          imageFolderId: res.imageFolderId,
+          imagesLastUpdatedAt: res.imagesLastUpdatedAt,
+        });
       }
 
       setImageSyncResult({
-        type: allWarnings.length > 0 ? 'warning' : 'success',
-        text: summary,
-        details: allWarnings.length > 0 ? allWarnings : undefined,
+        type: res.warnings && res.warnings.length > 0 ? 'warning' : 'success',
+        text: res.summary || '写真同期完了',
+        details: res.warnings && res.warnings.length > 0 ? res.warnings : undefined,
       });
 
       await refreshPhotoStatus();
       return true;
-    } catch (err: any) {
-      console.error('Image sync failed:', err);
-      setImageSyncResult({
-        type: 'error',
-        text: err?.message || '写真同期中にエラーが発生しました',
-      });
-      return false;
     } finally {
       setIsImageSyncing(false);
       setImageSyncProgress(null);
     }
   };
 
-  // 統合「今すぐ同期」コントローラー（条件1 & 条件2 を厳格に適用）
+  // 統合「今すぐ同期」コントローラー（条件1 & 条件2 をサービス層へ委譲）
   const handleUnifiedSync = async () => {
     setIsUnifiedSyncing(true);
     setUnifiedSyncMsg(null);
     setImageSyncResult(null);
 
     try {
-      // 【条件1】未送信フラグ (smart_closet_sync_dirty) を明示的に事前検査
-      // 未送信がある場合は必ず pushToGas() を先に実行してシートへ送信・双方向マージを行う
-      const isDirty = localStorage.getItem('smart_closet_sync_dirty') === 'true';
-      let dataSyncOk = false;
-
-      if (isDirty) {
-        const pushOk = await pushToGas();
-        if (pushOk) {
-          // 送信成功後、最新状態の反映を pullFromGas() で確実に取得
-          dataSyncOk = await pullFromGas();
-        } else {
-          // 未送信データの消失を防ぐため、送信失敗時は pull を実行せず中断
-          dataSyncOk = false;
-        }
-      } else {
-        dataSyncOk = await pullFromGas();
-      }
-
-      if (!dataSyncOk) {
-        setUnifiedSyncMsg({
-          type: 'error',
-          text: '同期できませんでした。URLまたは通信環境を確認してください。',
-        });
-        return;
-      }
-
-      // データ同期で取得・更新された最新の config から imageFolderId を取得
-      let latestFolderId = gasConfig.imageFolderId;
-      try {
-        const rawCfg = localStorage.getItem('smart_closet_gas_config');
-        if (rawCfg) {
-          const parsed = JSON.parse(rawCfg);
-          if (parsed.imageFolderId) {
-            latestFolderId = parsed.imageFolderId;
-          }
-        }
-      } catch {
-        // fallback to gasConfig.imageFolderId
-      }
-
-      // 【条件2】写真同期は既存の handleSyncImages（安全弁・フォルダ切替・チャンク取得・確認ダイアログ）をそのまま再利用
-      if (latestFolderId) {
-        const photoSyncOk = await handleSyncImages(latestFolderId);
-        if (!photoSyncOk) {
-          setUnifiedSyncMsg({
-            type: 'warning',
-            text: '服データは同期完了しましたが、写真の取得に失敗しました。下の詳細から再試行できます。',
-          });
-          return;
-        }
-      }
+      const result = await runUnifiedSyncFlow({
+        isDirty,
+        pushToGas,
+        pullFromGas,
+        getLatestFolderId: () => getLatestGasConfig().imageFolderId,
+        syncImagesFn: (latestFolderId) => handleSyncImages(latestFolderId),
+      });
 
       setUnifiedSyncMsg({
-        type: 'success',
-        text: '同期完了しました（服データと写真が最新です）',
+        type: result.tone,
+        text: result.message,
       });
-      setTimeout(() => setUnifiedSyncMsg(null), 5000);
-    } catch (err: any) {
+
+      if (result.ok) {
+        setTimeout(() => setUnifiedSyncMsg(null), 5000);
+      }
+    } catch (err: unknown) {
       console.error('Unified sync failed:', err);
+      const message = err instanceof Error ? err.message : '';
       setUnifiedSyncMsg({
         type: 'error',
-        text: '同期中にエラーが発生しました: ' + (err?.message || ''),
+        text: '同期中にエラーが発生しました: ' + message,
       });
     } finally {
       setIsUnifiedSyncing(false);
@@ -463,17 +252,17 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
       return;
     }
     try {
-      await clearAllImages();
-      localStorage.removeItem('smart_closet_valid_photo_ids');
+      await clearLocalPhotoCache();
       setImageSyncResult({
         type: 'success',
         text: '端末内の写真キャッシュを全消去しました。',
       });
       await refreshPhotoStatus();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '';
       setImageSyncResult({
         type: 'error',
-        text: 'キャッシュ消去に失敗しました: ' + (err?.message || ''),
+        text: 'キャッシュ消去に失敗しました: ' + message,
       });
     }
   };
@@ -531,7 +320,6 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
   };
 
   const isConfigured = Boolean(gasConfig.webAppUrl);
-  const isDirty = typeof window !== 'undefined' && localStorage.getItem('smart_closet_sync_dirty') === 'true';
   const isBusy = syncStatus === 'syncing' || isUnifiedSyncing || isImageSyncing;
 
   return (
