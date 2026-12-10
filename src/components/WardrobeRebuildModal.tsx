@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { X, Layers, Zap } from 'lucide-react';
 import { useClosetStore } from '../hooks/useClosetStore';
 import { useCopyFeedback } from '../hooks/useCopyFeedback';
@@ -89,17 +89,24 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
   const [rebuildSuccessMessage, setRebuildSuccessMessage] = useState<string | null>(null);
   const [applyError, setApplyError] = useState<string | null>(null);
 
-  // Escape キーでモーダルを閉じる
+  const isCloseBlocked = isMerging;
+
+  const handleRequestClose = useCallback(() => {
+    if (isCloseBlocked) return;
+    onClose();
+  }, [isCloseBlocked, onClose]);
+
+  // Escape キーでモーダルを閉じる（重複統合中は抑止）
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
+      if (e.key === 'Escape' && !isCloseBlocked) {
+        handleRequestClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, isCloseBlocked, handleRequestClose]);
 
   // モーダルオープン時の初期化
   useEffect(() => {
@@ -179,7 +186,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
   }, [isOpen, rebuildMode, closetData.items]);
 
   const handleSwitchMode = (newMode: RebuildMode) => {
-    if (newMode === rebuildMode) return;
+    if (isMerging || newMode === rebuildMode) return;
     setRebuildMode(newMode);
     setActiveStep(1);
     setParseError(null);
@@ -423,7 +430,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="wardrobe-rebuild-modal-title"
-      onClick={onClose}
+      onClick={handleRequestClose}
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto animate-fade-in"
     >
       <div
@@ -454,9 +461,10 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="p-2 -mr-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
-            title="閉じる"
+            onClick={handleRequestClose}
+            disabled={isCloseBlocked}
+            className="p-2 -mr-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
+            title={isCloseBlocked ? '重複統合の完了までお待ちください' : '閉じる'}
             aria-label="閉じる"
           >
             <X className="w-5 h-5" />
@@ -636,7 +644,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
               onBatchSelectAll={handleBatchSelectAll}
               onBackToInputStep={() => setActiveStep(rebuildMode === 'quick' ? 1 : 2)}
               onApplyRebuild={handleApplyRebuild}
-              onClose={onClose}
+              onClose={handleRequestClose}
             />
           )}
         </div>
@@ -648,8 +656,9 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg font-bold transition-colors min-h-[44px] flex items-center justify-center"
+            onClick={handleRequestClose}
+            disabled={isCloseBlocked}
+            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-slate-700 rounded-lg font-bold transition-colors min-h-[44px] flex items-center justify-center"
           >
             閉じる
           </button>
