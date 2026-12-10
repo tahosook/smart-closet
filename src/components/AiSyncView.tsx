@@ -56,6 +56,9 @@ import {
   clearDraftImage,
   saveImageBlob,
   getImageDataUrl,
+  savePendingRetryImage,
+  getPendingRetryImage,
+  deletePendingRetryImage,
 } from '../utils/imageStore';
 import {
   processGarmentImage,
@@ -316,27 +319,16 @@ export const AiSyncView: React.FC = () => {
           hasDriveConfig,
           saveImageBlobFn: saveImageBlob,
           recoverLocalImageFn: async (item) => {
-            const draftSource =
-              currentBlob && previewDataUrl
-                ? { blob: currentBlob, dataUrl: previewDataUrl }
-                : await getDraftImage();
-            if (!draftSource?.blob || !draftSource?.dataUrl) {
+            // 共有下書き（CURRENT_DRAFT / currentBlob / previewDataUrl）は他アイテムの写真で
+            // 上書きされている可能性があるため一切参照せず、アイテム固有の退避領域のみを参照する
+            const staged = await getPendingRetryImage(item.pendingImageKey || item.itemId);
+            if (!staged?.blob || !staged?.dataUrl) {
               return null;
             }
-            if (typeof document !== 'undefined') {
-              try {
-                const normalized = await cropAndNormalizeGarmentImage(
-                  draftSource.dataUrl,
-                  item.cropBox ?? null,
-                  0.06,
-                  0.85
-                );
-                return { blob: normalized.blob, dataUrl: normalized.dataUrl };
-              } catch (cropErr) {
-                console.warn('Smart crop failed during retry recovery, fallback to draft blob:', cropErr);
-              }
-            }
-            return { blob: draftSource.blob, dataUrl: draftSource.dataUrl };
+            return { blob: staged.blob, dataUrl: staged.dataUrl };
+          },
+          cleanupRecoveredImageFn: async (item) => {
+            await deletePendingRetryImage(item.pendingImageKey || item.itemId);
           },
         }
       );
@@ -346,7 +338,12 @@ export const AiSyncView: React.FC = () => {
         .filter((item) => result.failedItemIds.includes(item.itemId))
         .map((item): FailedDriveUploadItem => {
           if (!locallySavedSet.has(item.itemId)) return item;
-          const { needsLocalSave: _removedFlag, cropBox: _removedCrop, ...rest } = item;
+          const {
+            needsLocalSave: _removedFlag,
+            pendingImageKey: _removedKey,
+            cropBox: _removedCrop,
+            ...rest
+          } = item;
           return rest;
         });
 
@@ -362,15 +359,6 @@ export const AiSyncView: React.FC = () => {
             ? `Google ドライブへ未完了画像の再アップロードが全着完了しました！（${result.succeededItemIds.length}着成功）`
             : `端末内 IndexedDB への未完了画像の保存が完了しました！（${result.succeededItemIds.length}着成功）`,
         });
-        // 未完了画像がなく、かつ未適用の下書きが残っていなければ下書き写真をクリア
-        if (!draftBatchGarments || draftBatchGarments.length === 0) {
-          await clearDraftImage();
-          setCurrentBlob(null);
-          setPreviewDataUrl(null);
-          setNormalizedPreviewUrl(null);
-          setBatchNormalizedPreviews([]);
-          setIsDraftRestored(false);
-        }
         triggerBackgroundPush();
       } else {
         const errorNotes: string[] = [];
@@ -957,27 +945,47 @@ ${wifeNgSummary}
             localSaveOk = true;
           } catch (saveErr: unknown) {
             console.error('Failed to save image blob to IndexedDB:', saveErr);
-            shouldPreservePhoto = true;
-            recordFailedDriveUploads([
-              {
-                itemId: addedItem.id,
-                label,
-                failedAt: Date.now(),
-                needsLocalSave: true,
-                ...(effectiveCropBox ? { cropBox: effectiveCropBox } : {}),
-              },
-            ]);
-            setImageUploadStatus({
-              type: 'error',
-              text: '端末内 IndexedDB への画像保存に失敗しました（下書き写真は保持されています。下のボタンから本保存・送信を再試行できます）。',
-            });
-            extraMsg =
-              '（※端末内 IndexedDB への画像保存に失敗しました。下の「失敗した画像のみ再試行」から本保存と送信を再試行できます）';
+            let stagedKey: string | null = null;
+            if (finalDataUrl) {
+              try {
+                stagedKey = await savePendingRetryImage(addedItem.id, finalBlob, finalDataUrl);
+              } catch (stageErr: unknown) {
+                console.error('Failed to stage pending retry image:', stageErr);
+              }
+            }
+
+            if (stagedKey) {
+              recordFailedDriveUploads([
+                {
+                  itemId: addedItem.id,
+                  label,
+                  failedAt: Date.now(),
+                  needsLocalSave: true,
+                  pendingImageKey: stagedKey,
+                },
+              ]);
+              try {
+                await clearDraftImage();
+              } catch (clearErr: unknown) {
+                console.warn('Failed to clear draft image after staging:', clearErr);
+              }
+              setImageUploadStatus({
+                type: 'error',
+                text: '端末内 IndexedDB への本保存に失敗したため、アイテム専用領域へ画像を退避しました（下のボタンから本保存・送信を再試行できます）。',
+              });
+              extraMsg =
+                '（※端末内 IndexedDB への本保存に失敗したため、画像を専用退避領域へ保持しました。下の「失敗した画像のみ再試行」から本保存と送信を再試行できます）';
+            } else {
+              shouldPreservePhoto = true;
+              setImageUploadStatus({
+                type: 'error',
+                text: '端末内 IndexedDB への画像保存に失敗しました（下書き写真は保持されています）。',
+              });
+              extraMsg = '（※端末内への画像保存に失敗しました）';
+            }
           }
 
           if (localSaveOk) {
-            let uploadFailed = false;
-
             // 2. GAS 設定がある場合は Google ドライブ正本フォルダへ自動アップロード
             if (gasConfig.webAppUrl && finalDataUrl) {
               setImageUploadStatus({
@@ -1000,7 +1008,6 @@ ${wifeNgSummary}
                     ? '（Google ドライブへ3:4正規化画像を自動保存しました）'
                     : '（※画像正規化に失敗したため、Google ドライブへ元画像を自動保存しました）';
                 } else {
-                  uploadFailed = true;
                   recordFailedDriveUploads([
                     { itemId: addedItem.id, label, failedAt: Date.now() },
                   ]);
@@ -1012,7 +1019,6 @@ ${wifeNgSummary}
                     '（※Google ドライブへの画像アップロードに失敗しました。下の「失敗した画像のみ再試行」から画像のみ再送信できます）';
                 }
               } catch (uploadErr: unknown) {
-                uploadFailed = true;
                 const errMsg = uploadErr instanceof Error ? uploadErr.message : '通信エラー';
                 recordFailedDriveUploads([
                   { itemId: addedItem.id, label, failedAt: Date.now() },
@@ -1030,15 +1036,11 @@ ${wifeNgSummary}
                 : `（※画像正規化に失敗したため、端末内 IndexedDB に「${addedItem.id}（元画像）」として保存完了）`;
             }
 
-            // 3. Drive アップロード成功（または未設定）時のみ専用下書き枠を消去
-            if (!uploadFailed) {
-              try {
-                await clearDraftImage();
-              } catch (clearErr: unknown) {
-                console.warn('Failed to clear draft image:', clearErr);
-              }
-            } else {
-              shouldPreservePhoto = true;
+            // 3. STORE_IMAGES 本保存済みのため共有下書き枠を解放（Drive再試行は STORE_IMAGES から読む）
+            try {
+              await clearDraftImage();
+            } catch (clearErr: unknown) {
+              console.warn('Failed to clear draft image:', clearErr);
             }
           }
         }
@@ -1209,14 +1211,13 @@ ${wifeNgSummary}
         });
       } else {
         // 全着成功:
-        // 修正1: Drive アップロード失敗がある場合は元写真（下書き写真）を残し、画像のみ再試行できるようにする
-        if (newFailedUploads.length === 0) {
-          await clearDraftImage();
-          setCurrentBlob(null);
-          setPreviewDataUrl(null);
-          setBatchNormalizedPreviews([]);
-          setIsDraftRestored(false);
-        }
+        // 全適用着は STORE_IMAGES に保存済みのため、Drive 失敗の有無に関わらず共有下書き枠を解放し
+        // 次の服の撮影・選択を妨げない（Drive再試行は STORE_IMAGES から実行される）
+        await clearDraftImage();
+        setCurrentBlob(null);
+        setPreviewDataUrl(null);
+        setBatchNormalizedPreviews([]);
+        setIsDraftRestored(false);
 
         setJsonInput('');
         setDraftBatchGarments(null);

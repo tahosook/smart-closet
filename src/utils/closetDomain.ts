@@ -2227,9 +2227,13 @@ export interface FailedDriveUploadItem {
   failedAt?: number;
   /** 単一登録で IndexedDB 本保存（saveImageBlob）自体が失敗した場合の復旧フラグ */
   needsLocalSave?: boolean;
+  /** アイテム固有の退避領域（PENDING_RETRY_<ID>）の参照キー（共有下書きとは分離） */
+  pendingImageKey?: string;
   /** 単一登録の本保存リトライ用 cropBox メタデータ（画像本体は localStorage に保存しない） */
   cropBox?: GarmentCropBox;
 }
+
+const PENDING_RETRY_KEY_PREFIX = 'PENDING_RETRY_';
 
 /**
  * 失敗したドライブ画像アップロードリストを安全にパース・検証するヘルパー
@@ -2247,11 +2251,18 @@ export function parseFailedDriveUploads(rawJson: string | null): FailedDriveUplo
         if (!seenIds.has(normId)) {
           seenIds.add(normId);
           const validCropBox = normalizeCropBox(item.cropBox);
+          const expectedKey = `${PENDING_RETRY_KEY_PREFIX}${normId}`;
+          const validPendingKey =
+            typeof item.pendingImageKey === 'string' &&
+            item.pendingImageKey.trim().toUpperCase() === expectedKey
+              ? expectedKey
+              : undefined;
           validList.push({
             itemId: normId,
             label: typeof item.label === 'string' && item.label.trim() ? item.label.trim() : '3:4正規化版',
             ...(typeof item.failedAt === 'number' ? { failedAt: item.failedAt } : {}),
             ...(item.needsLocalSave === true ? { needsLocalSave: true } : {}),
+            ...(validPendingKey ? { pendingImageKey: validPendingKey } : {}),
             ...(validCropBox ? { cropBox: validCropBox } : {}),
           });
         }
@@ -2327,6 +2338,7 @@ export interface ProcessDriveRetryOptions {
     item: FailedDriveUploadItem
   ) => Promise<{ blob: Blob; dataUrl: string } | null>;
   saveImageBlobFn?: (id: string, blob: Blob, updatedAt: number) => Promise<void>;
+  cleanupRecoveredImageFn?: (item: FailedDriveUploadItem) => Promise<void>;
   hasDriveConfig?: boolean;
 }
 
@@ -2388,6 +2400,11 @@ export async function processDriveRetryUploads(
           await options.saveImageBlobFn(item.itemId, recovered.blob, Date.now());
           locallySavedItemIds.push(item.itemId);
           targetDataUrl = recovered.dataUrl;
+          try {
+            await options.cleanupRecoveredImageFn?.(item);
+          } catch {
+            // 退避領域の後処理失敗は本保存済み・送信可否に影響させない
+          }
         } catch {
           failedItemIds.push(item.itemId);
           continue;
