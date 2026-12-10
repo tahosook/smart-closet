@@ -1001,4 +1001,143 @@ describe('GAS Google Drive Image Sync, Upload & Delete', () => {
     assert.equal(dirtyPushFail.stage, 'data');
     assert.deepEqual(failOrder, ['push']);
   });
+
+  test('TC 47: uploadImage and deleteImages trash non-.jpg and mixed-case variants consistently with scanImageFolder', () => {
+    const token = 'non-jpg-sync-token';
+    const { ss, context } = createGasEnvironment(token);
+    vm.runInContext('setupSpreadsheet()', context);
+    ss.getSheetByName('meta_config').appendRow(['imageFolderId', 'folder-non-jpg-ssot', new Date().toISOString()]);
+
+    const driveFiles = [
+      { id: 'f_s1_png', name: 'S1.png', trashed: false, modifiedTime: 1000 },
+      { id: 'f_s1_upper_jpg', name: 's1.JPG', trashed: false, modifiedTime: 2000 },
+      { id: 'f_s1_webp', name: 'S1.webp', trashed: false, modifiedTime: 3000 },
+      { id: 'f_s1_already_trashed', name: 'S1.jpeg', trashed: true, modifiedTime: 500 },
+      { id: 'f_s10_jpg', name: 'S10.jpg', trashed: false, modifiedTime: 4000 },
+      { id: 'f_s1_heic', name: 'S1.heic', trashed: false, modifiedTime: 4500 },
+      { id: 'f_p2_jpeg', name: 'p2.jpeg', trashed: false, modifiedTime: 5000 },
+      { id: 'f_s2_png', name: 'S2.PNG', trashed: false, modifiedTime: 6000 },
+    ];
+    let trashFailForName = null;
+
+    const wrapFile = (entry) => ({
+      getId: () => entry.id,
+      getName: () => entry.name,
+      isTrashed: () => entry.trashed,
+      getLastUpdated: () => new Date(entry.modifiedTime),
+      setTrashed: (flag) => {
+        if (trashFailForName && entry.name === trashFailForName) {
+          throw new Error(`Simulated trash failure for ${entry.name}`);
+        }
+        entry.trashed = Boolean(flag);
+      },
+    });
+
+    context.DriveApp = {
+      getFolderById: (folderId) => {
+        assert.equal(folderId, 'folder-non-jpg-ssot');
+        return {
+          getName: () => 'SSOT_NonJpg_Folder',
+          getFiles: () => {
+            const active = driveFiles.filter((f) => !f.trashed);
+            let idx = 0;
+            return {
+              hasNext: () => idx < active.length,
+              next: () => wrapFile(active[idx++]),
+            };
+          },
+          getFilesByName: () => {
+            throw new Error('getFilesByName should not be used when getFiles is available');
+          },
+          createFile: (blob) => {
+            const newEntry = {
+              id: 'f_created_' + blob.getName() + '_' + (driveFiles.length + 1),
+              name: blob.getName(),
+              trashed: false,
+              modifiedTime: Date.now(),
+            };
+            driveFiles.push(newEntry);
+            return wrapFile(newEntry);
+          },
+        };
+      },
+    };
+
+    // 1. Failing to trash a non-.jpg variant must abort before creating new S1.jpg
+    trashFailForName = 'S1.webp';
+    context.mockFailNonJpgTrashReq = {
+      postData: {
+        contents: JSON.stringify({
+          action: 'uploadImage',
+          token,
+          itemId: 's1',
+          mimeType: 'image/jpeg',
+          base64Data: Buffer.from('replacement-jpeg').toString('base64'),
+        }),
+      },
+    };
+    const failUploadRes = JSON.parse(
+      vm.runInContext('doPost(mockFailNonJpgTrashReq).getContent()', context)
+    );
+    assert.equal(failUploadRes.ok, false);
+    assert.match(failUploadRes.error, /S1\.webp/);
+    assert.equal(
+      driveFiles.some((f) => f.name === 'S1.jpg' && !f.trashed),
+      false,
+      'New S1.jpg must not be created if trashing non-.jpg variant fails'
+    );
+
+    // 2. Successful upload of s1 trashes S1.png, s1.JPG, S1.webp and creates single active S1.jpg
+    trashFailForName = null;
+    context.mockUploadNonJpgReq = {
+      postData: {
+        contents: JSON.stringify({
+          action: 'uploadImage',
+          token,
+          itemId: 's1',
+          mimeType: 'image/jpeg',
+          base64Data: Buffer.from('canonical-s1-jpeg').toString('base64'),
+        }),
+      },
+    };
+    const uploadRes = JSON.parse(
+      vm.runInContext('doPost(mockUploadNonJpgReq).getContent()', context)
+    );
+    assert.equal(uploadRes.ok, true);
+    assert.equal(uploadRes.itemId, 'S1');
+
+    const activeNamesAfterUpload = driveFiles.filter((f) => !f.trashed).map((f) => f.name);
+    assert.deepEqual(
+      activeNamesAfterUpload.sort(),
+      ['S1.heic', 'S1.jpg', 'S10.jpg', 'S2.PNG', 'p2.jpeg'],
+      'Only canonical S1.jpg should remain for S1 while non-target IDs and unsupported formats remain untouched'
+    );
+    assert.equal(driveFiles.find((f) => f.id === 'f_s1_png').trashed, true);
+    assert.equal(driveFiles.find((f) => f.id === 'f_s1_upper_jpg').trashed, true);
+    assert.equal(driveFiles.find((f) => f.id === 'f_s1_webp').trashed, true);
+
+    // 3. deleteImages trashes non-.jpg variants (p2.jpeg, S2.PNG) as well as S1.jpg without leaving orphans
+    context.mockDeleteNonJpgReq = {
+      postData: {
+        contents: JSON.stringify({
+          action: 'deleteImages',
+          token,
+          itemIds: ['p2', 'S2', 's1', 'P2', 'P99'],
+        }),
+      },
+    };
+    const deleteRes = JSON.parse(
+      vm.runInContext('doPost(mockDeleteNonJpgReq).getContent()', context)
+    );
+    assert.equal(deleteRes.ok, true);
+    assert.deepEqual(deleteRes.deletedItemIds, ['P2', 'S2', 'S1']);
+    assert.deepEqual(deleteRes.notFoundItemIds, ['P99']);
+
+    const activeNamesAfterDelete = driveFiles.filter((f) => !f.trashed).map((f) => f.name);
+    assert.deepEqual(
+      activeNamesAfterDelete.sort(),
+      ['S1.heic', 'S10.jpg'],
+      'All deleted IDs including .jpeg and .PNG must be trashed while S10.jpg and S1.heic stay active'
+    );
+  });
 });
