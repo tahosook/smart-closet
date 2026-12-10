@@ -211,3 +211,238 @@ export async function processDriveRetryUploads(
     locallySavedItemIds,
   };
 }
+
+export interface PersistAndUploadGarmentImageResult {
+  localSaveOk: boolean;
+  stagedForRetry: boolean;
+  driveOutcome: 'uploaded' | 'failed' | 'skipped';
+  driveError?: string;
+  failedItem?: FailedDriveUploadItem;
+}
+
+export interface PersistAndUploadGarmentImageDeps {
+  saveImageBlobFn: (id: string, blob: Blob, updatedAt: number) => Promise<void>;
+  savePendingRetryImageFn: (id: string, blob: Blob, dataUrl: string) => Promise<string>;
+  uploadImageToGasFn: (payload: {
+    webAppUrl: string;
+    secretToken?: string;
+    itemId: string;
+    dataUrl: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  nowFn?: () => number;
+}
+
+/**
+ * 1着分の画像を IndexedDB（STORE_IMAGES）へ本保存し、成功時のみ Google ドライブへ送信する。
+ * IndexedDB 本保存が失敗した場合は PENDING_RETRY_<ID> へ退避し、needsLocalSave 付きの再試行項目を返す。
+ * すべての保存・通信エラーを内部で捕捉し、呼び出し元の後続処理（他アイテムや sync フラグ更新）を中断させない。
+ */
+export async function persistAndUploadGarmentImage(
+  itemId: string,
+  blob: Blob | null | undefined,
+  dataUrl: string | null | undefined,
+  label: string,
+  gasConfig: { webAppUrl?: string; secretToken?: string },
+  deps: PersistAndUploadGarmentImageDeps
+): Promise<PersistAndUploadGarmentImageResult> {
+  const now = deps.nowFn ? deps.nowFn() : Date.now();
+  if (!blob) {
+    return {
+      localSaveOk: false,
+      stagedForRetry: false,
+      driveOutcome: 'skipped',
+    };
+  }
+
+  try {
+    await deps.saveImageBlobFn(itemId, blob, now);
+  } catch (saveErr) {
+    console.error(`Failed to save image blob to IndexedDB [${itemId}]:`, saveErr);
+    if (dataUrl) {
+      try {
+        const stagedKey = await deps.savePendingRetryImageFn(itemId, blob, dataUrl);
+        return {
+          localSaveOk: false,
+          stagedForRetry: true,
+          driveOutcome: 'skipped',
+          failedItem: {
+            itemId,
+            label,
+            failedAt: now,
+            needsLocalSave: true,
+            pendingImageKey: stagedKey,
+          },
+        };
+      } catch (stageErr) {
+        console.error(`Failed to stage pending retry image [${itemId}]:`, stageErr);
+      }
+    }
+    return {
+      localSaveOk: false,
+      stagedForRetry: false,
+      driveOutcome: 'skipped',
+    };
+  }
+
+  if (gasConfig.webAppUrl && dataUrl) {
+    try {
+      const uploadRes = await deps.uploadImageToGasFn({
+        webAppUrl: gasConfig.webAppUrl,
+        secretToken: gasConfig.secretToken,
+        itemId,
+        dataUrl,
+      });
+      if (uploadRes.ok) {
+        return {
+          localSaveOk: true,
+          stagedForRetry: false,
+          driveOutcome: 'uploaded',
+        };
+      }
+      return {
+        localSaveOk: true,
+        stagedForRetry: false,
+        driveOutcome: 'failed',
+        driveError: uploadRes.error || '通信エラー',
+        failedItem: {
+          itemId,
+          label,
+          failedAt: now,
+        },
+      };
+    } catch (uploadErr) {
+      return {
+        localSaveOk: true,
+        stagedForRetry: false,
+        driveOutcome: 'failed',
+        driveError: uploadErr instanceof Error ? uploadErr.message : '通信エラー',
+        failedItem: {
+          itemId,
+          label,
+          failedAt: now,
+        },
+      };
+    }
+  }
+
+  return {
+    localSaveOk: true,
+    stagedForRetry: false,
+    driveOutcome: 'skipped',
+  };
+}
+
+export interface BatchGarmentImageTarget {
+  assignedId: string;
+  cropBox: GarmentCropBox | null;
+}
+
+export interface BatchGarmentImagesSummary {
+  failedUploads: FailedDriveUploadItem[];
+  uploadSuccessCount: number;
+  driveFailureCount: number;
+  localSaveSuccessCount: number;
+  stagedLocalSaveCount: number;
+  unstagedLocalSaveCount: number;
+}
+
+export interface ProcessBatchGarmentImagesDeps extends PersistAndUploadGarmentImageDeps {
+  cropAndNormalizeFn: (
+    dataUrl: string,
+    cropBox: GarmentCropBox | null,
+    paddingRatio: number,
+    quality: number
+  ) => Promise<{ blob: Blob; dataUrl: string }>;
+  onUploadProgress?: (info: { itemId: string; label: string; index: number; total: number }) => void;
+}
+
+/**
+ * まとめ撮り登録された複数着の画像を順に切り抜き・本保存・Drive送信し、
+ * いずれかの着で IndexedDB 保存失敗や通信例外が起きてもループを中断せず全着の復旧情報を集約する。
+ */
+export async function processBatchGarmentImages(
+  targets: BatchGarmentImageTarget[],
+  previewDataUrl: string,
+  fallbackBlob: Blob | null,
+  gasConfig: { webAppUrl?: string; secretToken?: string },
+  deps: ProcessBatchGarmentImagesDeps
+): Promise<BatchGarmentImagesSummary> {
+  const failedUploads: FailedDriveUploadItem[] = [];
+  let uploadSuccessCount = 0;
+  let driveFailureCount = 0;
+  let localSaveSuccessCount = 0;
+  let stagedLocalSaveCount = 0;
+  let unstagedLocalSaveCount = 0;
+
+  for (let i = 0; i < targets.length; i++) {
+    const target = targets[i];
+    let finalBlob = fallbackBlob;
+    let finalDataUrl = previewDataUrl;
+    let isNormalized = false;
+
+    try {
+      const normalized = await deps.cropAndNormalizeFn(
+        previewDataUrl,
+        target.cropBox,
+        0.06,
+        0.85
+      );
+      finalBlob = normalized.blob;
+      finalDataUrl = normalized.dataUrl;
+      isNormalized = true;
+    } catch (cropErr) {
+      console.warn(`Smart crop failed for ${target.assignedId}, fallback to original blob:`, cropErr);
+    }
+
+    const label = isNormalized ? '3:4正規化版' : '元画像フォールバック';
+
+    const itemResult = await persistAndUploadGarmentImage(
+      target.assignedId,
+      finalBlob,
+      finalDataUrl,
+      label,
+      gasConfig,
+      {
+        saveImageBlobFn: deps.saveImageBlobFn,
+        savePendingRetryImageFn: deps.savePendingRetryImageFn,
+        uploadImageToGasFn: async (payload) => {
+          deps.onUploadProgress?.({
+            itemId: target.assignedId,
+            label,
+            index: uploadSuccessCount + driveFailureCount + 1,
+            total: targets.length,
+          });
+          return deps.uploadImageToGasFn(payload);
+        },
+        nowFn: deps.nowFn,
+      }
+    );
+
+    if (itemResult.localSaveOk) {
+      localSaveSuccessCount++;
+    } else if (itemResult.stagedForRetry) {
+      stagedLocalSaveCount++;
+    } else {
+      unstagedLocalSaveCount++;
+    }
+
+    if (itemResult.driveOutcome === 'uploaded') {
+      uploadSuccessCount++;
+    } else if (itemResult.driveOutcome === 'failed') {
+      driveFailureCount++;
+    }
+
+    if (itemResult.failedItem) {
+      failedUploads.push(itemResult.failedItem);
+    }
+  }
+
+  return {
+    failedUploads,
+    uploadSuccessCount,
+    driveFailureCount,
+    localSaveSuccessCount,
+    stagedLocalSaveCount,
+    unstagedLocalSaveCount,
+  };
+}

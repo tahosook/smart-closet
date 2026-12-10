@@ -92,6 +92,22 @@ export function prepareCustomClosetCommit(params: {
 }
 
 /**
+ * カスタム服データ更新コミット時の同期フラグ永続化と Push スケジュール要否を決定する純粋ヘルパー。
+ * skipPush: true（画像処理待ち等）の場合でも localStorage の SYNC_DIRTY を必ず立て、
+ * アプリ再起動や並行 pull 時に未送信変更が欠落しないことを保証する。
+ */
+export function resolveCustomClosetCommitSyncPlan(
+  storage: Pick<StorageLike, 'setItem'>,
+  options?: { skipPush?: boolean }
+): { isDirty: true; shouldSchedulePush: boolean } {
+  storage.setItem(STORE_STORAGE_KEYS.SYNC_DIRTY, 'true');
+  return {
+    isDirty: true,
+    shouldSchedulePush: !options?.skipPush,
+  };
+}
+
+/**
  * Tombstones を localStorage へ整合的に永続化する純粋ストレージヘルパー。
  * 未送信 Tombstone が空の場合は removeItem でキーを削除し、値に変化がない場合は二重書き込みを行わない。
  */

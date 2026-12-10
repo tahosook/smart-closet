@@ -30,6 +30,8 @@ import {
   loadFailedDriveUploadsFromStorage,
   mergeFailedDriveUploads,
   processDriveRetryUploads,
+  persistAndUploadGarmentImage,
+  processBatchGarmentImages,
 } from '../../src/utils/driveRetry.ts';
 import {
   computeHammingDistance,
@@ -1324,5 +1326,162 @@ describe('Domain Registration, Color/Crop Normalization, Duplicate Merge & Drive
     assert.equal(isolatedUploadedPayloads[0].dataUrl, 'data:image/jpeg;base64,s12_original_photo_A');
     assert.equal(isolatedStagedDb.PENDING_RETRY_S12, undefined);
     assert.equal(currentSharedDraft.dataUrl, 'data:image/jpeg;base64,s13_newer_draft_photo_B');
+  });
+
+  test('TC 48: batch garment image persistence isolates local save failures into PENDING_RETRY and completes remaining items without aborting', async () => {
+    const storeImages = {};
+    const stagedImages = {};
+    const uploadedDriveImages = {};
+    const progressCalls = [];
+    const gasUploadedAttemptIds = [];
+
+    const targets = [
+      { assignedId: 'S10', cropBox: { ymin: 0, xmin: 0, ymax: 500, xmax: 500 } },
+      { assignedId: 'S11', cropBox: { ymin: 100, xmin: 100, ymax: 800, xmax: 800 } },
+      { assignedId: 'P16', cropBox: null },
+    ];
+
+    // S10: local + Drive success
+    // S11: local IndexedDB save rejects -> staged into PENDING_RETRY_S11 (must NOT call Drive upload)
+    // P16: local IndexedDB save succeeds -> Drive upload rejects -> queued without needsLocalSave
+    const summary = await processBatchGarmentImages(
+      targets,
+      'data:image/jpeg;base64,batch_original_photo',
+      { size: 999 },
+      { webAppUrl: 'https://script.google.com/macros/s/mock/exec', secretToken: 'tok' },
+      {
+        nowFn: () => 1700000010000,
+        cropAndNormalizeFn: async (_dataUrl, cropBox) => ({
+          blob: { size: cropBox ? 300 : 400 },
+          dataUrl: `data:image/jpeg;base64,crop_${cropBox ? cropBox.ymin : 'full'}`,
+        }),
+        saveImageBlobFn: async (id, blob) => {
+          if (id === 'S11') {
+            throw new Error('QuotaExceededError on S11');
+          }
+          storeImages[id] = {
+            blob,
+            dataUrl: id === 'S10' ? 'data:image/jpeg;base64,crop_0' : 'data:image/jpeg;base64,crop_full',
+          };
+        },
+        savePendingRetryImageFn: async (id, blob, dataUrl) => {
+          const key = `PENDING_RETRY_${id}`;
+          stagedImages[key] = { blob, dataUrl };
+          return key;
+        },
+        uploadImageToGasFn: async (payload) => {
+          gasUploadedAttemptIds.push(payload.itemId);
+          if (payload.itemId === 'P16') {
+            return { ok: false, error: 'GAS timeout on P16' };
+          }
+          uploadedDriveImages[payload.itemId] = payload.dataUrl;
+          return { ok: true };
+        },
+        onUploadProgress: (info) => {
+          progressCalls.push(info.itemId);
+        },
+      }
+    );
+
+    assert.equal(summary.localSaveSuccessCount, 2);
+    assert.equal(summary.stagedLocalSaveCount, 1);
+    assert.equal(summary.unstagedLocalSaveCount, 0);
+    assert.equal(summary.uploadSuccessCount, 1);
+    assert.equal(summary.driveFailureCount, 1);
+    assert.deepEqual(
+      gasUploadedAttemptIds,
+      ['S10', 'P16'],
+      'Drive upload must be skipped for S11 whose local save failed, while P16 still runs'
+    );
+    assert.deepEqual(progressCalls, ['S10', 'P16']);
+    assert.equal(uploadedDriveImages.S10, 'data:image/jpeg;base64,crop_0');
+    assert.ok(stagedImages.PENDING_RETRY_S11, 'S11 cropped image must be staged in PENDING_RETRY_S11');
+
+    assert.equal(summary.failedUploads.length, 2);
+    assert.deepEqual(summary.failedUploads[0], {
+      itemId: 'S11',
+      label: '3:4正規化版',
+      failedAt: 1700000010000,
+      needsLocalSave: true,
+      pendingImageKey: 'PENDING_RETRY_S11',
+    });
+    assert.deepEqual(summary.failedUploads[1], {
+      itemId: 'P16',
+      label: '3:4正規化版',
+      failedAt: 1700000010000,
+    });
+
+    // Retry queue produced by batch failure must fully recover both S11 (staged) and P16 (local-saved)
+    const retryRes = await processDriveRetryUploads(
+      summary.failedUploads,
+      async (id) => storeImages[id]?.dataUrl ?? null,
+      async (payload) => {
+        uploadedDriveImages[payload.itemId] = payload.dataUrl;
+        return { ok: true };
+      },
+      {
+        hasDriveConfig: true,
+        recoverLocalImageFn: async (item) =>
+          stagedImages[item.pendingImageKey || `PENDING_RETRY_${item.itemId}`] ?? null,
+        saveImageBlobFn: async (id, blob) => {
+          storeImages[id] = { blob, dataUrl: stagedImages[`PENDING_RETRY_${id}`].dataUrl };
+        },
+        cleanupRecoveredImageFn: async (item) => {
+          delete stagedImages[item.pendingImageKey || `PENDING_RETRY_${item.itemId}`];
+        },
+      }
+    );
+
+    assert.deepEqual(retryRes.locallySavedItemIds, ['S11']);
+    assert.deepEqual(retryRes.succeededItemIds, ['S11', 'P16']);
+    assert.deepEqual(retryRes.failedItemIds, []);
+    assert.equal(stagedImages.PENDING_RETRY_S11, undefined);
+    assert.equal(uploadedDriveImages.S11, 'data:image/jpeg;base64,crop_100');
+    assert.equal(uploadedDriveImages.P16, 'data:image/jpeg;base64,crop_full');
+
+    // Extreme case: both local save and staging fail -> counts unstagedLocalSaveCount without throwing
+    const bothFailRes = await persistAndUploadGarmentImage(
+      'S12',
+      { size: 123 },
+      'data:image/jpeg;base64,s12',
+      '3:4正規化版',
+      { webAppUrl: 'https://example.com/exec' },
+      {
+        saveImageBlobFn: async () => {
+          throw new Error('IDB closed');
+        },
+        savePendingRetryImageFn: async () => {
+          throw new Error('Draft IDB closed');
+        },
+        uploadImageToGasFn: async () => {
+          throw new Error('Should not be called');
+        },
+      }
+    );
+    assert.equal(bothFailRes.localSaveOk, false);
+    assert.equal(bothFailRes.stagedForRetry, false);
+    assert.equal(bothFailRes.failedItem, undefined);
+
+    const extremeSummary = await processBatchGarmentImages(
+      [{ assignedId: 'S12', cropBox: null }],
+      'data:image/jpeg;base64,s12',
+      { size: 123 },
+      { webAppUrl: 'https://example.com/exec' },
+      {
+        cropAndNormalizeFn: async () => {
+          throw new Error('Canvas failure');
+        },
+        saveImageBlobFn: async () => {
+          throw new Error('IDB closed');
+        },
+        savePendingRetryImageFn: async () => {
+          throw new Error('Draft IDB closed');
+        },
+        uploadImageToGasFn: async () => ({ ok: true }),
+      }
+    );
+    assert.equal(extremeSummary.unstagedLocalSaveCount, 1);
+    assert.equal(extremeSummary.stagedLocalSaveCount, 0);
+    assert.equal(extremeSummary.localSaveSuccessCount, 0);
   });
 });
