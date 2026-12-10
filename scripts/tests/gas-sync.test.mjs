@@ -13,6 +13,7 @@ import {
   buildItemNamesMap,
   prepareCustomClosetCommit,
   persistTombstonesToStorage,
+  resolveCustomClosetCommitSyncPlan,
 } from '../../src/hooks/closetStoreHelpers.ts';
 import { setShirtOuterwear } from '../../src/utils/garmentRegistration.ts';
 import { executeDuplicateMerge } from '../../src/utils/duplicateMerge.ts';
@@ -1522,5 +1523,23 @@ describe('GAS Backend SSOT, Sync, LWW & Tombstones', () => {
       S2: '紺カーディガン複製',
       P1: 'グレースラックス',
     });
+
+    // 6. resolveCustomClosetCommitSyncPlan: skipPush: true でも SYNC_DIRTY を必ず永続化し、Push スケジュールのみ抑止
+    const dirtyStore = new Map();
+    const dirtyStorageMock = {
+      setItem: (k, v) => dirtyStore.set(k, v),
+    };
+    const skipPushPlan = resolveCustomClosetCommitSyncPlan(dirtyStorageMock, { skipPush: true });
+    assert.deepEqual(skipPushPlan, { isDirty: true, shouldSchedulePush: false });
+    assert.equal(
+      dirtyStore.get(STORE_STORAGE_KEYS.SYNC_DIRTY),
+      'true',
+      'skipPush: true must still persist SYNC_DIRTY immediately to prevent sync stagnation'
+    );
+
+    dirtyStore.clear();
+    const normalPushPlan = resolveCustomClosetCommitSyncPlan(dirtyStorageMock);
+    assert.deepEqual(normalPushPlan, { isDirty: true, shouldSchedulePush: true });
+    assert.equal(dirtyStore.get(STORE_STORAGE_KEYS.SYNC_DIRTY), 'true');
   });
 });

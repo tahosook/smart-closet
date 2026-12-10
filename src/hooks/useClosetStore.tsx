@@ -29,6 +29,7 @@ import {
   buildItemNamesMap,
   prepareCustomClosetCommit,
   persistTombstonesToStorage,
+  resolveCustomClosetCommitSyncPlan,
 } from './closetStoreHelpers';
 import {
   validateClosetDataSchema,
@@ -670,7 +671,9 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setClosetData(committed.closetData);
       setTombstones(committed.tombstones);
 
-      if (!options?.skipPush) {
+      const syncPlan = resolveCustomClosetCommitSyncPlan(localStorage, options);
+      setIsDirty(syncPlan.isDirty);
+      if (syncPlan.shouldSchedulePush) {
         triggerBackgroundPush();
       }
 
