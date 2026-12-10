@@ -8172,4 +8172,194 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   console.log('  ✅ Single-item Drive failure merge & retry recovery verified');
 }
 
+// -------------------------------------------------------------
+// Test Case 44: バックアップ着用履歴の date 単位重複排除整合検証 (PR 2-3 / R-5)
+// -------------------------------------------------------------
+{
+  const rawCloset = JSON.parse(fs.readFileSync(path.join(projectRoot, 'src/data/closet.json'), 'utf-8'));
+
+  // 1. 同一日付・異なる ID で新しい timestamp が先に並んでいる場合も最新 timestamp が採用されること
+  const dedupNewFirst = validateClosetBackupData({
+    items: rawCloset.items,
+    wearHistory: [
+      {
+        id: 'w-new',
+        date: '2026-12-09',
+        shirtId: 'S2',
+        pantsId: 'P8',
+        scene: 'office',
+        timestamp: 1700002000000,
+      },
+      {
+        id: 'w-old',
+        date: '2026-12-09',
+        shirtId: 'S1',
+        pantsId: 'P3',
+        scene: 'remote',
+        timestamp: 1700001000000,
+      },
+      {
+        id: 'w-other-day',
+        date: '2026-12-08',
+        shirtId: 'S3',
+        pantsId: 'P9',
+        scene: 'office',
+        timestamp: 1700000500000,
+      },
+    ],
+  });
+  assert.equal(dedupNewFirst.valid, true);
+  assert.equal(dedupNewFirst.wearHistory.length, 2, 'Same-date records must collapse to 1 per date');
+  assert.equal(dedupNewFirst.wearHistory[0].date, '2026-12-09');
+  assert.equal(dedupNewFirst.wearHistory[0].id, 'w-new', 'Newer timestamp must win when appearing first');
+  assert.equal(dedupNewFirst.wearHistory[1].date, '2026-12-08');
+
+  // 2. 同一日付・異なる ID で古い timestamp が先、新しい timestamp が後の場合も最新が採用されること
+  const dedupOldFirst = validateClosetBackupData({
+    items: rawCloset.items,
+    wearHistory: [
+      {
+        id: 'w-old',
+        date: '2026-12-09',
+        shirtId: 'S1',
+        pantsId: 'P3',
+        scene: 'remote',
+        timestamp: 1700001000000,
+      },
+      {
+        id: 'w-new',
+        date: '2026-12-09',
+        shirtId: 'S2',
+        pantsId: 'P8',
+        outerwearId: 'S5',
+        scene: 'office',
+        timestamp: 1700002000000,
+      },
+    ],
+  });
+  assert.equal(dedupOldFirst.valid, true);
+  assert.equal(dedupOldFirst.wearHistory.length, 1);
+  assert.equal(dedupOldFirst.wearHistory[0].id, 'w-new');
+  assert.equal(dedupOldFirst.wearHistory[0].outerwearId, 'S5');
+
+  // 3. 同一日付・同一 timestamp の場合は後勝ち（>=）で GAS mergeWearHistory と一致すること
+  const dedupTie = validateClosetBackupData({
+    items: rawCloset.items,
+    wearHistory: [
+      {
+        id: 'w-first',
+        date: '2026-12-09',
+        shirtId: 'S1',
+        pantsId: 'P3',
+        scene: 'office',
+        timestamp: 1700001000000,
+      },
+      {
+        id: 'w-second',
+        date: '2026-12-09',
+        shirtId: 'S2',
+        pantsId: 'P8',
+        scene: 'office',
+        timestamp: 1700001000000,
+      },
+    ],
+  });
+  assert.equal(dedupTie.valid, true);
+  assert.equal(dedupTie.wearHistory.length, 1);
+  assert.equal(dedupTie.wearHistory[0].id, 'w-second', 'Equal timestamp tie must prefer later entry (>=)');
+
+  // 4. GAS mergeWearHistory と同一の 1日1件結果になること
+  const token = 'token-backup-dedup-test';
+  const { context } = createGasEnvironment(token);
+  vm.runInContext('setupSpreadsheet()', context);
+  context.mockPush = {
+    postData: {
+      contents: JSON.stringify({
+        token,
+        action: 'push',
+        wearHistory: dedupNewFirst.wearHistory,
+      }),
+    },
+  };
+  const syncRes = JSON.parse(vm.runInContext('doPost(mockPush).getContent()', context));
+  assert.equal(syncRes.ok, true);
+  assert.equal(syncRes.wearHistory.length, dedupNewFirst.wearHistory.length);
+  assert.equal(syncRes.wearHistory[0].id, 'w-new');
+
+  // 5. syncReconcile.ts でも server / local が同一日付・同一 timestamp・異 ID の場合に後勝ち（>=）で一致すること
+  const tieTs = 1700005000000;
+  const serverTieRec = {
+    id: 'w-server-tie',
+    date: '2026-12-10',
+    shirtId: 'S1',
+    pantsId: 'P3',
+    scene: 'office',
+    timestamp: tieTs,
+  };
+  const localTieRec = {
+    id: 'w-local-tie',
+    date: '2026-12-10',
+    shirtId: 'S2',
+    pantsId: 'P8',
+    outerwearId: 'S5',
+    scene: 'office',
+    timestamp: tieTs,
+  };
+
+  const reconcileTie = reconcileSyncResponse({
+    serverResponse: {
+      ok: true,
+      wearHistory: [serverTieRec],
+      wifeNgPairs: [],
+      tombstones: { deletedWearMap: {}, deletedWifeNgMap: {} },
+    },
+    currentLocal: {
+      wearHistory: [localTieRec],
+      wifeNgPairs: [],
+      closetData: { items: [] },
+      hasCustomData: false,
+      tombstones: { deletedWearMap: {}, deletedWifeNgMap: {} },
+    },
+    sentTombstones: { deletedWearMap: {}, deletedWifeNgMap: {} },
+    hasInFlightMutations: true,
+    defaultClosetData: { items: [] },
+  });
+  assert.equal(reconcileTie.wearHistory.length, 1);
+  assert.equal(
+    reconcileTie.wearHistory[0].id,
+    'w-local-tie',
+    'reconcileSyncResponse tie on same date & timestamp must prefer later (local) entry (>=)'
+  );
+
+  // GAS mergeWearHistory に serverTieRec（既存）＋ localTieRec（incoming）を渡しても同一の後勝ち結果になること
+  context.mockPushTie = {
+    postData: {
+      contents: JSON.stringify({
+        token,
+        action: 'push',
+        wearHistory: [serverTieRec],
+      }),
+    },
+  };
+  vm.runInContext('doPost(mockPushTie)', context);
+  context.mockPushTieIncoming = {
+    postData: {
+      contents: JSON.stringify({
+        token,
+        action: 'push',
+        wearHistory: [localTieRec],
+      }),
+    },
+  };
+  const gasTieRes = JSON.parse(vm.runInContext('doPost(mockPushTieIncoming).getContent()', context));
+  assert.equal(gasTieRes.ok, true);
+  assert.equal(
+    gasTieRes.wearHistory.find((r) => r.date === '2026-12-10')?.id,
+    'w-local-tie',
+    'GAS mergeWearHistory tie on same date & timestamp must also prefer incoming (later) entry (>=)'
+  );
+
+  console.log('  ✅ Backup wearHistory date-keyed deduplication parity with GAS sync verified');
+}
+
 console.log('🎉 All GAS backend & sync logic tests passed successfully!');
