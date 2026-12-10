@@ -7665,4 +7665,71 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   console.log('  ✅ TodayView outerwear UX domain helpers verified');
 }
 
+// -------------------------------------------------------------
+// Test Case 41: Broken Path Guard 動的列挙 & Secret Guard (gas/scripts) 回帰テスト
+// -------------------------------------------------------------
+{
+  const os = await import('node:os');
+  const { collectDocFilesToVerify, scanFilesForSecrets } = await import('./validate-closet.mjs');
+
+  // 1. 実リポジトリで docs/FEATURE_MAP.md および docs/OUTERWEAR_UX_DESIGN.md が自動検出されること
+  const actualDocs = collectDocFilesToVerify(projectRoot).map((p) => path.relative(projectRoot, p));
+  assert.ok(actualDocs.includes('docs/FEATURE_MAP.md'), 'collectDocFilesToVerify must include docs/FEATURE_MAP.md');
+  assert.ok(actualDocs.includes('docs/OUTERWEAR_UX_DESIGN.md'), 'collectDocFilesToVerify must include docs/OUTERWEAR_UX_DESIGN.md');
+  assert.ok(actualDocs.includes('AGENTS.md'), 'collectDocFilesToVerify must include AGENTS.md');
+  assert.ok(actualDocs.includes('README.md'), 'collectDocFilesToVerify must include README.md');
+
+  // 2. 一時ディレクトリで新規 docs/*.md の自動列挙と .gs / .mjs の Secret Guard 検出を検証
+  const tmpRoot = fs.mkdtempSync(path.join(os.default.tmpdir(), 'sc-guard-test-'));
+  try {
+    const tmpDocsDir = path.join(tmpRoot, 'docs');
+    const tmpGasDir = path.join(tmpRoot, 'gas');
+    const tmpScriptsDir = path.join(tmpRoot, 'scripts');
+    fs.mkdirSync(tmpDocsDir, { recursive: true });
+    fs.mkdirSync(tmpGasDir, { recursive: true });
+    fs.mkdirSync(tmpScriptsDir, { recursive: true });
+
+    const dynamicDocPath = path.join(tmpDocsDir, 'NEW_FEATURE_DOC.md');
+    fs.writeFileSync(dynamicDocPath, '# Dynamic Doc', 'utf-8');
+    const detectedDocs = collectDocFilesToVerify(tmpRoot);
+    assert.ok(detectedDocs.includes(dynamicDocPath), 'Dynamic docs/*.md must be discovered automatically');
+
+    // gas/*.gs 内の実トークン（動的構築しテストファイル自身の誤検知を回避）を検出すること
+    const secretToken = 'sc_' + '0123456789abcdef'.repeat(2);
+    fs.writeFileSync(
+      path.join(tmpGasDir, 'Code.gs'),
+      `const SECRET = '${secretToken}';`,
+      'utf-8'
+    );
+    const gasErrors = [];
+    scanFilesForSecrets([tmpGasDir], gasErrors);
+    assert.equal(gasErrors.length, 1, 'Secret Guard must detect sc_ token in gas/*.gs');
+    assert.ok(gasErrors[0].includes('[Secret Guard]'), 'Error must carry [Secret Guard] prefix');
+
+    // scripts/*.mjs 内の実 GAS URL を検出すること
+    const fakeGasUrl = 'https://script.google.com/macros/s/' + 'A'.repeat(24) + '/exec';
+    fs.writeFileSync(
+      path.join(tmpScriptsDir, 'helper.mjs'),
+      `const url = '${fakeGasUrl}';`,
+      'utf-8'
+    );
+    const scriptErrors = [];
+    scanFilesForSecrets([tmpScriptsDir], scriptErrors);
+    assert.equal(scriptErrors.length, 1, 'Secret Guard must detect GAS URL in scripts/*.mjs');
+    assert.ok(scriptErrors[0].includes('[Secret Guard]'), 'Error must carry [Secret Guard] prefix');
+
+    // 実リポジトリの gas/Code.gs と scripts/ はエラー 0 件であること
+    const realRepoErrors = [];
+    scanFilesForSecrets(
+      [path.join(projectRoot, 'gas'), path.join(projectRoot, 'scripts')],
+      realRepoErrors
+    );
+    assert.equal(realRepoErrors.length, 0, `Real gas/ and scripts/ must pass Secret Guard: ${JSON.stringify(realRepoErrors)}`);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+
+  console.log('  ✅ Broken Path Guard dynamic docs scan & gas/scripts Secret Guard verified');
+}
+
 console.log('🎉 All GAS backend & sync logic tests passed successfully!');
