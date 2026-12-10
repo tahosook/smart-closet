@@ -668,7 +668,10 @@ function validateBackupWearHistory(raw: unknown): {
       scene: r.scene,
       timestamp: r.timestamp,
     };
-    recordMap.set(sanitized.id, sanitized);
+    const existing = recordMap.get(sanitized.date);
+    if (!existing || sanitized.timestamp >= existing.timestamp) {
+      recordMap.set(sanitized.date, sanitized);
+    }
   }
 
   const sorted = Array.from(recordMap.values()).sort((a, b) => b.date.localeCompare(a.date));
