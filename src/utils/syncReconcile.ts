@@ -222,7 +222,7 @@ export function reconcileSyncResponse({
   for (const rec of rawWearList) {
     if (!isWearRecordValid(rec)) continue;
     const existing = dateMap.get(rec.date);
-    if (!existing || (rec.timestamp || 0) > (existing.timestamp || 0)) {
+    if (!existing || (rec.timestamp || 0) >= (existing.timestamp || 0)) {
       dateMap.set(rec.date, rec);
     }
   }

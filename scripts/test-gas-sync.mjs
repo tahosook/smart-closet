@@ -8286,6 +8286,79 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   assert.equal(syncRes.wearHistory.length, dedupNewFirst.wearHistory.length);
   assert.equal(syncRes.wearHistory[0].id, 'w-new');
 
+  // 5. syncReconcile.ts でも server / local が同一日付・同一 timestamp・異 ID の場合に後勝ち（>=）で一致すること
+  const tieTs = 1700005000000;
+  const serverTieRec = {
+    id: 'w-server-tie',
+    date: '2026-12-10',
+    shirtId: 'S1',
+    pantsId: 'P3',
+    scene: 'office',
+    timestamp: tieTs,
+  };
+  const localTieRec = {
+    id: 'w-local-tie',
+    date: '2026-12-10',
+    shirtId: 'S2',
+    pantsId: 'P8',
+    outerwearId: 'S5',
+    scene: 'office',
+    timestamp: tieTs,
+  };
+
+  const reconcileTie = reconcileSyncResponse({
+    serverResponse: {
+      ok: true,
+      wearHistory: [serverTieRec],
+      wifeNgPairs: [],
+      tombstones: { deletedWearMap: {}, deletedWifeNgMap: {} },
+    },
+    currentLocal: {
+      wearHistory: [localTieRec],
+      wifeNgPairs: [],
+      closetData: { items: [] },
+      hasCustomData: false,
+      tombstones: { deletedWearMap: {}, deletedWifeNgMap: {} },
+    },
+    sentTombstones: { deletedWearMap: {}, deletedWifeNgMap: {} },
+    hasInFlightMutations: true,
+    defaultClosetData: { items: [] },
+  });
+  assert.equal(reconcileTie.wearHistory.length, 1);
+  assert.equal(
+    reconcileTie.wearHistory[0].id,
+    'w-local-tie',
+    'reconcileSyncResponse tie on same date & timestamp must prefer later (local) entry (>=)'
+  );
+
+  // GAS mergeWearHistory に serverTieRec（既存）＋ localTieRec（incoming）を渡しても同一の後勝ち結果になること
+  context.mockPushTie = {
+    postData: {
+      contents: JSON.stringify({
+        token,
+        action: 'push',
+        wearHistory: [serverTieRec],
+      }),
+    },
+  };
+  vm.runInContext('doPost(mockPushTie)', context);
+  context.mockPushTieIncoming = {
+    postData: {
+      contents: JSON.stringify({
+        token,
+        action: 'push',
+        wearHistory: [localTieRec],
+      }),
+    },
+  };
+  const gasTieRes = JSON.parse(vm.runInContext('doPost(mockPushTieIncoming).getContent()', context));
+  assert.equal(gasTieRes.ok, true);
+  assert.equal(
+    gasTieRes.wearHistory.find((r) => r.date === '2026-12-10')?.id,
+    'w-local-tie',
+    'GAS mergeWearHistory tie on same date & timestamp must also prefer incoming (later) entry (>=)'
+  );
+
   console.log('  ✅ Backup wearHistory date-keyed deduplication parity with GAS sync verified');
 }
 
