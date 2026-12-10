@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -27,6 +27,7 @@ interface PromptGenerationSectionProps {
   nextPantsId: string;
   optionalNote: string;
   onChangeOptionalNote: (note: string) => void;
+  resetSignal?: number;
 }
 
 /**
@@ -41,6 +42,7 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
   nextPantsId,
   optionalNote,
   onChangeOptionalNote,
+  resetSignal = 0,
 }) => {
   const [isManualOverrideOpen, setIsManualOverrideOpen] = useState(false);
   const [manualCategory, setManualCategory] = useState<'auto' | Category>('auto');
@@ -48,6 +50,28 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
   const [manualItemName, setManualItemName] = useState('');
   const [manualSleeve, setManualSleeve] = useState('');
   const { status: copiedPromptStatus, copy } = useCopyFeedback();
+
+  // 登録成功時に前回の手動固定値（種別・羽織り・名前・袖丈）を自動リセットする
+  useEffect(() => {
+    if (resetSignal === 0) return;
+    setManualCategory('auto');
+    setManualIsOuterwear('auto');
+    setManualItemName('');
+    setManualSleeve('');
+    setIsManualOverrideOpen(false);
+  }, [resetSignal]);
+
+  const handleSelectManualCategory = (nextCategory: 'auto' | Category) => {
+    setManualCategory(nextCategory);
+    if (nextCategory === 'shirt' && manualSleeve && !SHIRT_SLEEVE_PRESETS.includes(manualSleeve)) {
+      setManualSleeve('');
+    } else if (nextCategory === 'pants') {
+      if (manualSleeve && !PANTS_SLEEVE_PRESETS.includes(manualSleeve)) {
+        setManualSleeve('');
+      }
+      setManualIsOuterwear('auto');
+    }
+  };
 
   const handleCopyPromptAndData = async () => {
     const promptText =
@@ -132,7 +156,7 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
                   <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
-                      onClick={() => setManualCategory('auto')}
+                      onClick={() => handleSelectManualCategory('auto')}
                       className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
                         manualCategory === 'auto'
                           ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-950'
@@ -143,7 +167,7 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
                     </button>
                     <button
                       type="button"
-                      onClick={() => setManualCategory('shirt')}
+                      onClick={() => handleSelectManualCategory('shirt')}
                       className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
                         manualCategory === 'shirt'
                           ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-950'
@@ -154,7 +178,7 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
                     </button>
                     <button
                       type="button"
-                      onClick={() => setManualCategory('pants')}
+                      onClick={() => handleSelectManualCategory('pants')}
                       className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
                         manualCategory === 'pants'
                           ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-950'
