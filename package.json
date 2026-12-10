@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "sync-images": "bash scripts/sync-images.sh",
     "validate-data": "node scripts/validate-closet.mjs",
-    "test-sync": "node scripts/test-gas-sync.mjs",
+    "test-sync": "node --import ./scripts/ts-loader-register.mjs --test scripts/tests/*.test.mjs",
     "check": "npm run validate-data && npm run test-sync && npm run build",
     "gas:login": "clasp login",
     "gas:push": "clasp push",
