@@ -3900,7 +3900,7 @@ export function computeRebuildDiffs(params: {
 
 /**
  * リビルド差分に対する一括選択（安全デフォルト／全項目を選択／全解除）の状態を生成する純粋関数
- * 確定済みの実寸（isMeasurementsProtected）は、初期選択でも「全項目を選択」（filterProtected = false）でも
+ * 確定済みの色（isColorProtected）および実寸（isMeasurementsProtected）は、初期選択でも「全項目を選択」（filterProtected = false）でも
  * 決してオンにせず、ユーザーが個別にチェックした場合にのみ適用される設計（案B）を担保する。
  */
 export function buildBatchRebuildFieldSelections(
@@ -3926,7 +3926,7 @@ export function buildBatchRebuildFieldSelections(
     } else {
       next[d.id] = {
         name: d.changedFields.includes('name'),
-        color: d.changedFields.includes('color'),
+        color: d.changedFields.includes('color') && !d.isColorProtected,
         seasonSleeve: d.changedFields.includes('seasonSleeve'),
         scores: d.changedFields.includes('scores'),
         measurements: d.changedFields.includes('measurements') && !d.isMeasurementsProtected,
