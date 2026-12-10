@@ -9,6 +9,15 @@ import {
   reconcileSyncResponse,
 } from '../../src/utils/syncReconcile.ts';
 import {
+  STORE_STORAGE_KEYS,
+  buildItemNamesMap,
+  prepareCustomClosetCommit,
+  persistTombstonesToStorage,
+} from '../../src/hooks/closetStoreHelpers.ts';
+import { setShirtOuterwear } from '../../src/utils/garmentRegistration.ts';
+import { executeDuplicateMerge } from '../../src/utils/duplicateMerge.ts';
+import { computeRebuildDiffs, applyRebuildDiffs } from '../../src/utils/wardrobeRebuild.ts';
+import {
   projectRoot,
   getCodeGsPath,
   getCodeGsContent,
@@ -1299,5 +1308,219 @@ describe('GAS Backend SSOT, Sync, LWW & Tombstones', () => {
       'P101',
       'Local newer custom data must NOT be overwritten by older server data'
     );
+  });
+
+  test('TC 45: store commit helpers clear customClosetDataClearedAt, enforce monotonic updatedAt, and keep tombstones storage consistent across toggleShirtOuterwear / applyWardrobeRebuild / mergeDuplicateGarments', () => {
+    const baseItems = [
+      {
+        id: 'S1',
+        category: 'shirt',
+        name: '紺カーディガン',
+        imageUrl: '/images/S1.jpg',
+        seasonSleeve: '長袖・秋冬',
+        dressScore: 3.5,
+        comfortScore: 4.5,
+        officeRecommendIds: ['P1'],
+        remoteRecommendIds: ['P1'],
+        ngIds: [],
+        ngReason: 'なし',
+        notes: 'A',
+      },
+      {
+        id: 'S2',
+        category: 'shirt',
+        name: '紺カーディガン複製',
+        imageUrl: '/images/S2.jpg',
+        seasonSleeve: '長袖・秋冬',
+        dressScore: 3.5,
+        comfortScore: 4.5,
+        officeRecommendIds: ['P1'],
+        remoteRecommendIds: ['P1'],
+        ngIds: [],
+        ngReason: 'なし',
+        notes: 'B',
+      },
+      {
+        id: 'P1',
+        category: 'pants',
+        name: 'グレースラックス',
+        imageUrl: '/images/P1.jpg',
+        seasonSleeve: '通年',
+        dressScore: 4.0,
+        comfortScore: 4.0,
+        officeRecommendIds: ['S1', 'S2'],
+        remoteRecommendIds: ['S1', 'S2'],
+        ngIds: [],
+        ngReason: 'なし',
+        notes: '',
+      },
+    ];
+
+    const futureClearedAt = Date.now() + 60_000;
+    const staleClockNow = futureClearedAt - 30_000;
+    const tombstonesWithCustomReset = {
+      deletedWearMap: {},
+      deletedWifeNgMap: {},
+      clearCustomClosetData: true,
+      customClosetDataClearedAt: futureClearedAt,
+    };
+
+    // 1. toggleShirtOuterwear 経路: 羽織り切替で customClosetDataClearedAt 解除 ＋ 単調増加 updatedAt
+    const toggledRaw = setShirtOuterwear(
+      { items: baseItems, updatedAt: futureClearedAt - 500 },
+      'S1',
+      true
+    );
+    const toggledCommit = prepareCustomClosetCommit({
+      nextData: toggledRaw,
+      prevUpdatedAt: futureClearedAt - 500,
+      currentTombstones: tombstonesWithCustomReset,
+      nowMs: staleClockNow,
+    });
+    assert.equal(toggledCommit.closetData.items[0].isOuterwear, true);
+    assert.equal(
+      toggledCommit.closetData.updatedAt,
+      futureClearedAt + 1,
+      'toggleShirtOuterwear commit must exceed future customClosetDataClearedAt monotonically'
+    );
+    assert.equal(toggledCommit.tombstones.clearCustomClosetData, false);
+    assert.equal(toggledCommit.tombstones.customClosetDataClearedAt, undefined);
+
+    // GAS 同期調停でもサーバー側リセットに上書きされず生き残ること
+    const afterToggleSync = reconcileSyncResponse({
+      serverResponse: {
+        ok: true,
+        wearHistory: [],
+        wifeNgPairs: [],
+        customClosetData: null,
+        customClosetDataClearedAt: futureClearedAt,
+        tombstones: {
+          deletedWearMap: {},
+          deletedWifeNgMap: {},
+          clearCustomClosetData: true,
+          customClosetDataClearedAt: futureClearedAt,
+        },
+      },
+      currentLocal: {
+        wearHistory: [],
+        wifeNgPairs: [],
+        closetData: toggledCommit.closetData,
+        hasCustomData: true,
+        tombstones: toggledCommit.tombstones,
+      },
+      sentTombstones: { deletedWearMap: {}, deletedWifeNgMap: {} },
+      hasInFlightMutations: false,
+      hasInFlightCustomDataChange: false,
+      defaultClosetData: { items: baseItems },
+    });
+    assert.equal(afterToggleSync.isCustomDataPresent, true);
+    assert.equal(afterToggleSync.closetData.items[0].isOuterwear, true);
+
+    // 2. applyWardrobeRebuild 経路: リビルド適用で customClosetDataClearedAt 解除 ＋ 単調増加 updatedAt
+    const diffs = computeRebuildDiffs({
+      currentItems: baseItems,
+      rebuildItems: [
+        {
+          ...baseItems[0],
+          isOuterwear: true,
+        },
+      ],
+      mode: 'quick',
+    });
+    const rebuildResult = applyRebuildDiffs({
+      closetData: { items: baseItems, updatedAt: futureClearedAt + 20 },
+      diffs,
+      fieldSelections: { S1: diffs[0].defaultSelection },
+    });
+    assert.equal(rebuildResult.valid, true);
+    const rebuildCommit = prepareCustomClosetCommit({
+      nextData: rebuildResult.data,
+      prevUpdatedAt: futureClearedAt + 20,
+      currentTombstones: {
+        ...tombstonesWithCustomReset,
+        customClosetDataClearedAt: futureClearedAt + 10,
+      },
+      nowMs: staleClockNow,
+    });
+    assert.equal(
+      rebuildCommit.closetData.updatedAt,
+      futureClearedAt + 21,
+      'applyWardrobeRebuild commit must exceed prevUpdatedAt even if raw Date.now() is behind'
+    );
+    assert.equal(rebuildCommit.tombstones.clearCustomClosetData, false);
+    assert.equal(rebuildCommit.tombstones.customClosetDataClearedAt, undefined);
+
+    // 3. mergeDuplicateGarments 経路: 重複統合で deletedWearMap は残しつつ customClosetDataClearedAt を解除
+    const mergeResult = executeDuplicateMerge({
+      closetData: { items: baseItems, updatedAt: futureClearedAt - 10 },
+      wearHistory: [
+        { id: '2026-12-01_1000', date: '2026-12-01', shirtId: 'S2', pantsId: 'P1', scene: 'office', timestamp: 1000 },
+      ],
+      wifeNgPairs: [],
+      selections: [{ survivorId: 'S1', removedIds: ['S2'], included: true }],
+      currentTombstones: tombstonesWithCustomReset,
+    });
+    assert.equal(mergeResult.ok, true);
+    const mergeCommit = prepareCustomClosetCommit({
+      nextData: mergeResult.closetData,
+      prevUpdatedAt: futureClearedAt - 10,
+      currentTombstones: tombstonesWithCustomReset,
+      extraTombstoneUpdates: mergeResult.tombstones,
+      nowMs: staleClockNow,
+    });
+    assert.equal(
+      mergeCommit.closetData.updatedAt,
+      futureClearedAt + 1,
+      'mergeDuplicateGarments commit must exceed customClosetDataClearedAt monotonically'
+    );
+    assert.equal(mergeCommit.tombstones.clearCustomClosetData, false);
+    assert.equal(mergeCommit.tombstones.customClosetDataClearedAt, undefined);
+    assert.ok(
+      mergeCommit.tombstones.deletedWearMap['2026-12-01_1000'],
+      'deletedWearMap tombstone from mergeDuplicateGarments must be preserved'
+    );
+
+    // 4. persistTombstonesToStorage: 空墓標は removeItem、同値時は二重 setItem を行わない
+    const ops = [];
+    const storeMap = new Map([[STORE_STORAGE_KEYS.SYNC_TOMBSTONES, '{"deletedWearMap":{"w1":10}}']]);
+    const mockStorage = {
+      getItem: (k) => (storeMap.has(k) ? storeMap.get(k) : null),
+      setItem: (k, v) => {
+        ops.push(`set:${k}`);
+        storeMap.set(k, v);
+      },
+      removeItem: (k) => {
+        ops.push(`remove:${k}`);
+        storeMap.delete(k);
+      },
+    };
+    persistTombstonesToStorage(mockStorage, {
+      deletedWearMap: {},
+      deletedWifeNgMap: {},
+      clearCustomClosetData: false,
+      customClosetDataClearedAt: undefined,
+    });
+    assert.deepEqual(ops, [`remove:${STORE_STORAGE_KEYS.SYNC_TOMBSTONES}`]);
+    assert.equal(mockStorage.getItem(STORE_STORAGE_KEYS.SYNC_TOMBSTONES), null);
+
+    // 2回目以降の空墓標保存は不要な removeItem を再発行しない
+    persistTombstonesToStorage(mockStorage, { deletedWearMap: {}, deletedWifeNgMap: {} });
+    assert.equal(ops.length, 1);
+
+    // 墓標あり保存は1度だけ setItem、同値再実行はスキップ
+    const nonEmptyTombstone = { deletedWearMap: { w2: 99 }, deletedWifeNgMap: {} };
+    persistTombstonesToStorage(mockStorage, nonEmptyTombstone);
+    persistTombstonesToStorage(mockStorage, nonEmptyTombstone);
+    assert.deepEqual(ops, [
+      `remove:${STORE_STORAGE_KEYS.SYNC_TOMBSTONES}`,
+      `set:${STORE_STORAGE_KEYS.SYNC_TOMBSTONES}`,
+    ]);
+
+    // 5. buildItemNamesMap: closetData.items から動的構築できること
+    assert.deepEqual(buildItemNamesMap(baseItems), {
+      S1: '紺カーディガン',
+      S2: '紺カーディガン複製',
+      P1: 'グレースラックス',
+    });
   });
 });

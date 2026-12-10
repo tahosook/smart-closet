@@ -22,9 +22,14 @@ import {
 } from '../types/closet';
 import defaultClosetData from '../data/closet.json';
 import {
-  hasRemainingTombstones,
   reconcileSyncResponse,
 } from '../utils/syncReconcile';
+import {
+  STORE_STORAGE_KEYS as STORAGE_KEYS,
+  buildItemNamesMap,
+  prepareCustomClosetCommit,
+  persistTombstonesToStorage,
+} from './closetStoreHelpers';
 import {
   validateClosetDataSchema,
   validateClosetBackupData,
@@ -45,15 +50,6 @@ import { executeDuplicateMerge } from '../utils/duplicateMerge';
 import { applyRebuildDiffs } from '../utils/wardrobeRebuild';
 import { deleteImagesFromGas } from '../utils/imageProcessor';
 import { deleteImageBlob } from '../utils/imageStore';
-
-const STORAGE_KEYS = {
-  CUSTOM_DATA: 'smart_closet_custom_data',
-  WEAR_HISTORY: 'smart_closet_wear_history',
-  WIFE_NG: 'smart_closet_wife_ng',
-  GAS_CONFIG: 'smart_closet_gas_config',
-  SYNC_DIRTY: 'smart_closet_sync_dirty',
-  SYNC_TOMBSTONES: 'smart_closet_sync_tombstones',
-};
 
 function getTodayString(): string {
   const d = new Date();
@@ -270,7 +266,7 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [gasConfig]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SYNC_TOMBSTONES, JSON.stringify(tombstones));
+    persistTombstonesToStorage(localStorage, tombstones);
   }, [tombstones]);
 
   // Merged ClosetData incorporating wifeNgPairs
@@ -302,14 +298,6 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const itemMap = useMemo(() => {
     const map = new Map<string, ClosetItem>();
     closetData.items.forEach((item) => map.set(item.id, item));
-    return map;
-  }, [closetData]);
-
-  const itemNamesMap = useMemo(() => {
-    const map: Record<string, string> = {};
-    closetData.items.forEach((item) => {
-      map[item.id] = item.name;
-    });
     return map;
   }, [closetData]);
 
@@ -362,6 +350,60 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // -------------------------------------------------------------
   // GAS クラウド同期ロジック (Push / Pull)
   // -------------------------------------------------------------
+
+  const applyReconcileResult = useCallback(
+    (
+      reconcileResult: ReturnType<typeof reconcileSyncResponse>,
+      data: GasSyncResponse
+    ) => {
+      stateRef.current.wearHistory = reconcileResult.wearHistory;
+      stateRef.current.wifeNgPairs = reconcileResult.wifeNgPairs;
+      stateRef.current.closetData = reconcileResult.closetData;
+      stateRef.current.tombstones = reconcileResult.remainingTombstones;
+
+      setWearHistory(reconcileResult.wearHistory);
+      localStorage.setItem(STORAGE_KEYS.WEAR_HISTORY, JSON.stringify(reconcileResult.wearHistory));
+
+      setWifeNgPairs(reconcileResult.wifeNgPairs);
+      localStorage.setItem(STORAGE_KEYS.WIFE_NG, JSON.stringify(reconcileResult.wifeNgPairs));
+
+      setClosetData(reconcileResult.closetData);
+      if (reconcileResult.isCustomDataPresent) {
+        localStorage.setItem(STORAGE_KEYS.CUSTOM_DATA, JSON.stringify(reconcileResult.closetData));
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.CUSTOM_DATA);
+      }
+
+      setTombstones(reconcileResult.remainingTombstones);
+      persistTombstonesToStorage(localStorage, reconcileResult.remainingTombstones);
+
+      const syncedAt = data.syncedAt || new Date().toISOString();
+      setGasConfig((prev) => {
+        const updated: GasSyncConfig = {
+          ...prev,
+          lastSyncedAt: syncedAt,
+          imageFolderId: data.imageFolderId !== undefined ? data.imageFolderId : prev.imageFolderId,
+          imagesLastUpdatedAt:
+            data.imagesLastUpdatedAt !== undefined
+              ? data.imagesLastUpdatedAt
+              : prev.imagesLastUpdatedAt,
+        };
+        localStorage.setItem(STORAGE_KEYS.GAS_CONFIG, JSON.stringify(updated));
+        stateRef.current.gasConfig = updated;
+        return updated;
+      });
+
+      if (reconcileResult.stillDirty) {
+        localStorage.setItem(STORAGE_KEYS.SYNC_DIRTY, 'true');
+        pendingPushRef.current = true;
+        setSyncStatus('syncing');
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.SYNC_DIRTY);
+        setSyncStatus('synced');
+      }
+    },
+    []
+  );
 
   const pushToGas = useCallback(async (): Promise<boolean> => {
     const { webAppUrl, secretToken } = stateRef.current.gasConfig;
@@ -422,7 +464,7 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? { wearHistoryRestoredAt: sentTombstones.wearHistoryRestoredAt }
         : {}),
       ...(sentTombstones.restoredWifeNgMap ? { restoredWifeNgMap: sentTombstones.restoredWifeNgMap } : {}),
-      itemNamesMap,
+      itemNamesMap: buildItemNamesMap(stateRef.current.closetData.items),
       imageFolderId: stateRef.current.gasConfig.imageFolderId,
     };
 
@@ -463,52 +505,7 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         defaultClosetData: defaultClosetData as ClosetData,
       });
 
-      // 反映
-      stateRef.current.wearHistory = reconcileResult.wearHistory;
-      stateRef.current.wifeNgPairs = reconcileResult.wifeNgPairs;
-      stateRef.current.closetData = reconcileResult.closetData;
-      stateRef.current.tombstones = reconcileResult.remainingTombstones;
-
-      setWearHistory(reconcileResult.wearHistory);
-      localStorage.setItem(STORAGE_KEYS.WEAR_HISTORY, JSON.stringify(reconcileResult.wearHistory));
-
-      setWifeNgPairs(reconcileResult.wifeNgPairs);
-      localStorage.setItem(STORAGE_KEYS.WIFE_NG, JSON.stringify(reconcileResult.wifeNgPairs));
-
-      setClosetData(reconcileResult.closetData);
-      if (reconcileResult.isCustomDataPresent) {
-        localStorage.setItem(STORAGE_KEYS.CUSTOM_DATA, JSON.stringify(reconcileResult.closetData));
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.CUSTOM_DATA);
-      }
-
-      setTombstones(reconcileResult.remainingTombstones);
-      if (hasRemainingTombstones(reconcileResult.remainingTombstones)) {
-        localStorage.setItem(STORAGE_KEYS.SYNC_TOMBSTONES, JSON.stringify(reconcileResult.remainingTombstones));
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.SYNC_TOMBSTONES);
-      }
-
-      const syncedAt = data.syncedAt || new Date().toISOString();
-      setGasConfig((prev) => {
-        const updated: GasSyncConfig = {
-          ...prev,
-          lastSyncedAt: syncedAt,
-          imageFolderId: data.imageFolderId !== undefined ? data.imageFolderId : prev.imageFolderId,
-          imagesLastUpdatedAt: data.imagesLastUpdatedAt !== undefined ? data.imagesLastUpdatedAt : prev.imagesLastUpdatedAt,
-        };
-        localStorage.setItem(STORAGE_KEYS.GAS_CONFIG, JSON.stringify(updated));
-        return updated;
-      });
-
-      if (reconcileResult.stillDirty) {
-        localStorage.setItem(STORAGE_KEYS.SYNC_DIRTY, 'true');
-        pendingPushRef.current = true;
-        setSyncStatus('syncing');
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.SYNC_DIRTY);
-        setSyncStatus('synced');
-      }
+      applyReconcileResult(reconcileResult, data);
 
       return true;
     } catch (err: any) {
@@ -526,7 +523,7 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }, 50);
       }
     }
-  }, [itemNamesMap]);
+  }, [applyReconcileResult]);
 
   const pullFromGas = useCallback(async (): Promise<boolean> => {
     const { webAppUrl, secretToken } = stateRef.current.gasConfig;
@@ -593,51 +590,7 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         defaultClosetData: defaultClosetData as ClosetData,
       });
 
-      stateRef.current.wearHistory = reconcileResult.wearHistory;
-      stateRef.current.wifeNgPairs = reconcileResult.wifeNgPairs;
-      stateRef.current.closetData = reconcileResult.closetData;
-      stateRef.current.tombstones = reconcileResult.remainingTombstones;
-
-      setWearHistory(reconcileResult.wearHistory);
-      localStorage.setItem(STORAGE_KEYS.WEAR_HISTORY, JSON.stringify(reconcileResult.wearHistory));
-
-      setWifeNgPairs(reconcileResult.wifeNgPairs);
-      localStorage.setItem(STORAGE_KEYS.WIFE_NG, JSON.stringify(reconcileResult.wifeNgPairs));
-
-      setClosetData(reconcileResult.closetData);
-      if (reconcileResult.isCustomDataPresent) {
-        localStorage.setItem(STORAGE_KEYS.CUSTOM_DATA, JSON.stringify(reconcileResult.closetData));
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.CUSTOM_DATA);
-      }
-
-      setTombstones(reconcileResult.remainingTombstones);
-      if (hasRemainingTombstones(reconcileResult.remainingTombstones)) {
-        localStorage.setItem(STORAGE_KEYS.SYNC_TOMBSTONES, JSON.stringify(reconcileResult.remainingTombstones));
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.SYNC_TOMBSTONES);
-      }
-
-      const syncedAt = data.syncedAt || new Date().toISOString();
-      setGasConfig((prev) => {
-        const updated: GasSyncConfig = {
-          ...prev,
-          lastSyncedAt: syncedAt,
-          imageFolderId: data.imageFolderId !== undefined ? data.imageFolderId : prev.imageFolderId,
-          imagesLastUpdatedAt: data.imagesLastUpdatedAt !== undefined ? data.imagesLastUpdatedAt : prev.imagesLastUpdatedAt,
-        };
-        localStorage.setItem(STORAGE_KEYS.GAS_CONFIG, JSON.stringify(updated));
-        return updated;
-      });
-
-      if (reconcileResult.stillDirty) {
-        localStorage.setItem(STORAGE_KEYS.SYNC_DIRTY, 'true');
-        pendingPushRef.current = true;
-        setSyncStatus('syncing');
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.SYNC_DIRTY);
-        setSyncStatus('synced');
-      }
+      applyReconcileResult(reconcileResult, data);
 
       return true;
     } catch (err: any) {
@@ -654,7 +607,7 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }, 50);
       }
     }
-  }, [pushToGas]);
+  }, [pushToGas, applyReconcileResult]);
 
   const triggerBackgroundPush = useCallback(() => {
     localStorage.setItem(STORAGE_KEYS.SYNC_DIRTY, 'true');
@@ -668,6 +621,41 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     }
   }, [pushToGas]);
+
+  const commitCustomClosetData = useCallback(
+    (
+      nextData: ClosetData,
+      extraTombstoneUpdates?:
+        | Partial<SyncTombstones>
+        | ((baseTombstones: SyncTombstones, now: number) => Partial<SyncTombstones>),
+      options?: { skipPush?: boolean }
+    ): ClosetData => {
+      mutationSeqRef.current++;
+      customDataSeqRef.current++;
+
+      const committed = prepareCustomClosetCommit({
+        nextData,
+        prevUpdatedAt: stateRef.current.closetData.updatedAt,
+        currentTombstones: stateRef.current.tombstones,
+        extraTombstoneUpdates,
+      });
+
+      localStorage.setItem(STORAGE_KEYS.CUSTOM_DATA, JSON.stringify(committed.closetData));
+      persistTombstonesToStorage(localStorage, committed.tombstones);
+
+      stateRef.current.closetData = committed.closetData;
+      stateRef.current.tombstones = committed.tombstones;
+      setClosetData(committed.closetData);
+      setTombstones(committed.tombstones);
+
+      if (!options?.skipPush) {
+        triggerBackgroundPush();
+      }
+
+      return committed.closetData;
+    },
+    [triggerBackgroundPush]
+  );
 
   const fetchBootstrapConfig = useCallback(
     async (options?: { onlyFillMissing?: boolean }): Promise<boolean> => {
@@ -868,20 +856,11 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const toggleShirtOuterwear = useCallback(
     (itemId: string, isOuterwear: boolean) => {
-      mutationSeqRef.current++;
-      customDataSeqRef.current++;
-      const now = Math.max(
-        Date.now(),
-        (stateRef.current.closetData.updatedAt || 0) + 1,
-        (stateRef.current.tombstones.customClosetDataClearedAt || 0) + 1
-      );
-      const nextData = setShirtOuterwear(stateRef.current.closetData, itemId, isOuterwear, now);
-      localStorage.setItem(STORAGE_KEYS.CUSTOM_DATA, JSON.stringify(nextData));
-      stateRef.current.closetData = nextData;
-      setClosetData(nextData);
-      triggerBackgroundPush();
+      const nextData = setShirtOuterwear(stateRef.current.closetData, itemId, isOuterwear);
+      if (nextData === stateRef.current.closetData) return;
+      commitCustomClosetData(nextData);
     },
-    [triggerBackgroundPush]
+    [commitCustomClosetData]
   );
 
 
@@ -994,62 +973,18 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     (itemId: string) => {
       const updated = setGarmentArchived(stateRef.current.closetData, itemId, true);
       if (updated === stateRef.current.closetData) return;
-
-      mutationSeqRef.current++;
-      customDataSeqRef.current++;
-      const now = Math.max(
-        Date.now(),
-        (stateRef.current.closetData.updatedAt || 0) + 1,
-        (stateRef.current.tombstones.customClosetDataClearedAt || 0) + 1
-      );
-      const dataWithTimestamp: ClosetData = {
-        ...updated,
-        updatedAt: now,
-      };
-      localStorage.setItem(STORAGE_KEYS.CUSTOM_DATA, JSON.stringify(dataWithTimestamp));
-      stateRef.current.closetData = dataWithTimestamp;
-      const updatedTombstones: SyncTombstones = {
-        ...stateRef.current.tombstones,
-        clearCustomClosetData: false,
-        customClosetDataClearedAt: undefined,
-      };
-      stateRef.current.tombstones = updatedTombstones;
-      setClosetData(dataWithTimestamp);
-      setTombstones(updatedTombstones);
-      triggerBackgroundPush();
+      commitCustomClosetData(updated);
     },
-    [triggerBackgroundPush]
+    [commitCustomClosetData]
   );
 
   const unarchiveItem = useCallback(
     (itemId: string) => {
       const updated = setGarmentArchived(stateRef.current.closetData, itemId, false);
       if (updated === stateRef.current.closetData) return;
-
-      mutationSeqRef.current++;
-      customDataSeqRef.current++;
-      const now = Math.max(
-        Date.now(),
-        (stateRef.current.closetData.updatedAt || 0) + 1,
-        (stateRef.current.tombstones.customClosetDataClearedAt || 0) + 1
-      );
-      const dataWithTimestamp: ClosetData = {
-        ...updated,
-        updatedAt: now,
-      };
-      localStorage.setItem(STORAGE_KEYS.CUSTOM_DATA, JSON.stringify(dataWithTimestamp));
-      stateRef.current.closetData = dataWithTimestamp;
-      const updatedTombstones: SyncTombstones = {
-        ...stateRef.current.tombstones,
-        clearCustomClosetData: false,
-        customClosetDataClearedAt: undefined,
-      };
-      stateRef.current.tombstones = updatedTombstones;
-      setClosetData(dataWithTimestamp);
-      setTombstones(updatedTombstones);
-      triggerBackgroundPush();
+      commitCustomClosetData(updated);
     },
-    [triggerBackgroundPush]
+    [commitCustomClosetData]
   );
 
   const importCustomData = useCallback(
@@ -1131,88 +1066,74 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           restoredWifeNgPairs = validation.wifeNgPairs;
         }
 
-        mutationSeqRef.current++;
-        customDataSeqRef.current++;
-        const now = Math.max(
-          Date.now(),
-          (stateRef.current.closetData.updatedAt || 0) + 1,
-          (stateRef.current.tombstones.customClosetDataClearedAt || 0) + 1
-        );
-        const dataWithTimestamp: ClosetData = {
-          ...finalData,
-          updatedAt: now,
-        };
-        localStorage.setItem(STORAGE_KEYS.CUSTOM_DATA, JSON.stringify(dataWithTimestamp));
-        stateRef.current.closetData = dataWithTimestamp;
-
-        const nextDeletedWearMap = { ...stateRef.current.tombstones.deletedWearMap };
-        const nextDeletedWifeNgMap = { ...stateRef.current.tombstones.deletedWifeNgMap };
-        const nextRestoredWearMap = { ...(stateRef.current.tombstones.restoredWearMap || {}) };
-        const nextRestoredWifeNgMap = { ...(stateRef.current.tombstones.restoredWifeNgMap || {}) };
-        let nextWearHistoryClearedAt = stateRef.current.tombstones.wearHistoryClearedAt;
-        let nextWearHistoryRestoredAt = stateRef.current.tombstones.wearHistoryRestoredAt;
-
         if (restoredWearHistory !== undefined) {
           localStorage.setItem(STORAGE_KEYS.WEAR_HISTORY, JSON.stringify(restoredWearHistory));
           stateRef.current.wearHistory = restoredWearHistory;
           setWearHistory(restoredWearHistory);
-
-          let wearRestoreNow = Math.max(
-            now,
-            (nextWearHistoryClearedAt || 0) + 1,
-            (nextWearHistoryRestoredAt || 0) + 1
-          );
-          for (const rec of restoredWearHistory) {
-            const delTs = nextDeletedWearMap[rec.id] || 0;
-            if (delTs >= wearRestoreNow) {
-              wearRestoreNow = delTs + 1;
-            }
-          }
-          for (const rec of restoredWearHistory) {
-            delete nextDeletedWearMap[rec.id];
-            nextRestoredWearMap[rec.id] = wearRestoreNow;
-          }
-          nextWearHistoryRestoredAt = wearRestoreNow;
-          if (nextWearHistoryClearedAt !== undefined && wearRestoreNow >= nextWearHistoryClearedAt) {
-            nextWearHistoryClearedAt = undefined;
-          }
         }
 
         if (restoredWifeNgPairs !== undefined) {
           localStorage.setItem(STORAGE_KEYS.WIFE_NG, JSON.stringify(restoredWifeNgPairs));
           stateRef.current.wifeNgPairs = restoredWifeNgPairs;
           setWifeNgPairs(restoredWifeNgPairs);
-
-          let ngRestoreNow = now;
-          for (const pair of restoredWifeNgPairs) {
-            const key = `${pair.shirtId}_${pair.pantsId}`;
-            const delTs = nextDeletedWifeNgMap[key] || 0;
-            if (delTs >= ngRestoreNow) {
-              ngRestoreNow = delTs + 1;
-            }
-          }
-          for (const pair of restoredWifeNgPairs) {
-            const key = `${pair.shirtId}_${pair.pantsId}`;
-            delete nextDeletedWifeNgMap[key];
-            nextRestoredWifeNgMap[key] = ngRestoreNow;
-          }
         }
 
-        const updatedTombstones: SyncTombstones = {
-          ...stateRef.current.tombstones,
-          deletedWearMap: nextDeletedWearMap,
-          deletedWifeNgMap: nextDeletedWifeNgMap,
-          wearHistoryClearedAt: nextWearHistoryClearedAt,
-          restoredWearMap: nextRestoredWearMap,
-          wearHistoryRestoredAt: nextWearHistoryRestoredAt,
-          restoredWifeNgMap: nextRestoredWifeNgMap,
-          clearCustomClosetData: false,
-          customClosetDataClearedAt: undefined,
-        };
-        stateRef.current.tombstones = updatedTombstones;
-        setClosetData(dataWithTimestamp);
-        setTombstones(updatedTombstones);
-        triggerBackgroundPush();
+        commitCustomClosetData(finalData, (baseTombstones, now) => {
+          const nextDeletedWearMap = { ...baseTombstones.deletedWearMap };
+          const nextDeletedWifeNgMap = { ...baseTombstones.deletedWifeNgMap };
+          const nextRestoredWearMap = { ...(baseTombstones.restoredWearMap || {}) };
+          const nextRestoredWifeNgMap = { ...(baseTombstones.restoredWifeNgMap || {}) };
+          let nextWearHistoryClearedAt = baseTombstones.wearHistoryClearedAt;
+          let nextWearHistoryRestoredAt = baseTombstones.wearHistoryRestoredAt;
+
+          if (restoredWearHistory !== undefined) {
+            let wearRestoreNow = Math.max(
+              now,
+              (nextWearHistoryClearedAt || 0) + 1,
+              (nextWearHistoryRestoredAt || 0) + 1
+            );
+            for (const rec of restoredWearHistory) {
+              const delTs = nextDeletedWearMap[rec.id] || 0;
+              if (delTs >= wearRestoreNow) {
+                wearRestoreNow = delTs + 1;
+              }
+            }
+            for (const rec of restoredWearHistory) {
+              delete nextDeletedWearMap[rec.id];
+              nextRestoredWearMap[rec.id] = wearRestoreNow;
+            }
+            nextWearHistoryRestoredAt = wearRestoreNow;
+            if (nextWearHistoryClearedAt !== undefined && wearRestoreNow >= nextWearHistoryClearedAt) {
+              nextWearHistoryClearedAt = undefined;
+            }
+          }
+
+          if (restoredWifeNgPairs !== undefined) {
+            let ngRestoreNow = now;
+            for (const pair of restoredWifeNgPairs) {
+              const key = `${pair.shirtId}_${pair.pantsId}`;
+              const delTs = nextDeletedWifeNgMap[key] || 0;
+              if (delTs >= ngRestoreNow) {
+                ngRestoreNow = delTs + 1;
+              }
+            }
+            for (const pair of restoredWifeNgPairs) {
+              const key = `${pair.shirtId}_${pair.pantsId}`;
+              delete nextDeletedWifeNgMap[key];
+              nextRestoredWifeNgMap[key] = ngRestoreNow;
+            }
+          }
+
+          return {
+            deletedWearMap: nextDeletedWearMap,
+            deletedWifeNgMap: nextDeletedWifeNgMap,
+            wearHistoryClearedAt: nextWearHistoryClearedAt,
+            restoredWearMap: nextRestoredWearMap,
+            wearHistoryRestoredAt: nextWearHistoryRestoredAt,
+            restoredWifeNgMap: nextRestoredWifeNgMap,
+          };
+        });
+
         return {
           success: true,
           mode,
@@ -1226,7 +1147,7 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return { success: false, error: e.message || 'JSONの解析に失敗しました。' };
       }
     },
-    [triggerBackgroundPush]
+    [commitCustomClosetData]
   );
 
   const importBatchGarments = useCallback(
@@ -1242,39 +1163,18 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       );
 
       if (result.valid && result.data && result.appliedCount > 0) {
-        mutationSeqRef.current++;
-        customDataSeqRef.current++;
-        const now = Math.max(
-          Date.now(),
-          (stateRef.current.closetData.updatedAt || 0) + 1,
-          (stateRef.current.tombstones.customClosetDataClearedAt || 0) + 1
-        );
-        const dataWithTimestamp: ClosetData = {
-          ...result.data,
-          updatedAt: now,
-        };
-        localStorage.setItem(STORAGE_KEYS.CUSTOM_DATA, JSON.stringify(dataWithTimestamp));
-        stateRef.current.closetData = dataWithTimestamp;
-        const updatedTombstones: SyncTombstones = {
-          ...stateRef.current.tombstones,
-          clearCustomClosetData: false,
-          customClosetDataClearedAt: undefined,
-        };
-        stateRef.current.tombstones = updatedTombstones;
-        setClosetData(dataWithTimestamp);
-        setTombstones(updatedTombstones);
-        if (!options?.skipPush) {
-          triggerBackgroundPush();
-        }
+        const committedData = commitCustomClosetData(result.data, undefined, {
+          skipPush: options?.skipPush,
+        });
         return {
           ...result,
-          data: dataWithTimestamp,
+          data: committedData,
         };
       }
 
       return result;
     },
-    [triggerBackgroundPush]
+    [commitCustomClosetData]
   );
 
   const mergeDuplicateGarments = useCallback(
@@ -1294,25 +1194,18 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return result;
       }
 
-      mutationSeqRef.current++;
-      customDataSeqRef.current++;
-
-      // ローカルストレージに永続化
-      localStorage.setItem(STORAGE_KEYS.CUSTOM_DATA, JSON.stringify(result.closetData));
       localStorage.setItem(STORAGE_KEYS.WEAR_HISTORY, JSON.stringify(result.wearHistory));
       localStorage.setItem(STORAGE_KEYS.WIFE_NG, JSON.stringify(result.wifeNgPairs));
-      localStorage.setItem(STORAGE_KEYS.SYNC_TOMBSTONES, JSON.stringify(result.tombstones));
-
-      // 参照とステートを更新
-      stateRef.current.closetData = result.closetData;
       stateRef.current.wearHistory = result.wearHistory;
       stateRef.current.wifeNgPairs = result.wifeNgPairs;
-      stateRef.current.tombstones = result.tombstones;
-
-      setClosetData(result.closetData);
       setWearHistory(result.wearHistory);
       setWifeNgPairs(result.wifeNgPairs);
-      setTombstones(result.tombstones);
+
+      const committedClosetData = commitCustomClosetData(
+        result.closetData,
+        result.tombstones,
+        { skipPush: true }
+      );
 
       // ローカルIndexedDBからの画像キャッシュ削除
       for (const id of result.removedItemIds) {
@@ -1323,12 +1216,13 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       }
 
-      // ドライブ上の画像削除（GAS連携が有効な場合）
-      if (options?.deleteImages && gasConfig.webAppUrl && result.removedItemIds.length > 0) {
+      // ドライブ上の画像削除（GAS連携が有効な場合、最新の stateRef から設定を参照）
+      const currentGasConfig = stateRef.current.gasConfig;
+      if (options?.deleteImages && currentGasConfig.webAppUrl && result.removedItemIds.length > 0) {
         try {
           await deleteImagesFromGas({
-            webAppUrl: gasConfig.webAppUrl,
-            secretToken: gasConfig.secretToken,
+            webAppUrl: currentGasConfig.webAppUrl,
+            secretToken: currentGasConfig.secretToken,
             itemIds: result.removedItemIds,
           });
         } catch (e) {
@@ -1339,9 +1233,13 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // 変更をGASへ自動同期
       triggerBackgroundPush();
 
-      return result;
+      return {
+        ...result,
+        closetData: committedClosetData,
+        tombstones: stateRef.current.tombstones,
+      };
     },
-    [gasConfig.webAppUrl, gasConfig.secretToken, triggerBackgroundPush]
+    [commitCustomClosetData, triggerBackgroundPush]
   );
 
   const applyWardrobeRebuild = useCallback(
@@ -1369,18 +1267,14 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       }
 
-      mutationSeqRef.current++;
-      customDataSeqRef.current++;
+      const committedData = commitCustomClosetData(result.data);
 
-      localStorage.setItem(STORAGE_KEYS.CUSTOM_DATA, JSON.stringify(result.data));
-      stateRef.current.closetData = result.data;
-      setClosetData(result.data);
-
-      triggerBackgroundPush();
-
-      return result;
+      return {
+        ...result,
+        data: committedData,
+      };
     },
-    [triggerBackgroundPush]
+    [commitCustomClosetData]
   );
 
   const updateGasConfig = useCallback((newConfig: Partial<GasSyncConfig>) => {
