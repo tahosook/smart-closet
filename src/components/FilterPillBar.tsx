@@ -29,7 +29,7 @@ export function FilterPillBar<T extends string = string>({
               className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 isSelected
                   ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/40 ring-1 ring-blue-400'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-750 hover:text-white border border-slate-700/60'
+                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700/60'
               }`}
             >
               {opt.label}

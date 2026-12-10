@@ -14,6 +14,15 @@ export default {
           900: '#1e3a8a',
         },
       },
+      keyframes: {
+        fadeIn: {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
+      },
+      animation: {
+        'fade-in': 'fadeIn 150ms ease-out',
+      },
     },
   },
   plugins: [],

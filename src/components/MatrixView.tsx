@@ -40,16 +40,14 @@ export const MatrixView: React.FC = () => {
   const focusSectionRef = useRef<HTMLDivElement>(null);
 
   const handleSelectFocusItem = useCallback((item: ClosetItem) => {
-    setSelectedFocusItem((prev) => {
-      if (prev?.id === item.id) {
-        return null;
-      }
+    const isDeselect = selectedFocusItem?.id === item.id;
+    setSelectedFocusItem(isDeselect ? null : item);
+    if (!isDeselect) {
       setTimeout(() => {
         focusSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }, 50);
-      return item;
-    });
-  }, []);
+    }
+  }, [selectedFocusItem]);
 
   // ワードローブの健全性・偏り・穴の動的解析
   const stats = useMemo(
@@ -388,13 +386,18 @@ export const MatrixView: React.FC = () => {
               <div className="text-xs font-bold text-white truncate flex items-center gap-1.5">
                 <span>{selectedFocusItem.name}</span>
                 {selectedFocusItem.isOuterwear && (
-                  <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
                     🧥 羽織り
                   </span>
                 )}
               </div>
               <div className="text-[10px] text-slate-400 mt-0.5">
-                {selectedFocusItem.category === 'shirt' ? 'シャツ' : 'パンツ'} • {selectedFocusItem.seasonSleeve || '通年'} • ドレス度 {selectedFocusItem.dressScore.toFixed(1)}
+                {selectedFocusItem.category === 'shirt'
+                  ? selectedFocusItem.isOuterwear
+                    ? '羽織り'
+                    : '1枚もの'
+                  : 'パンツ'}{' '}
+                • {selectedFocusItem.seasonSleeve || '通年'} • ドレス度 {selectedFocusItem.dressScore.toFixed(1)}
               </div>
               <div className="text-[10px] text-blue-300 mt-0.5 truncate">
                 {selectedFocusItem.notes || 'メモなし'}
@@ -424,9 +427,16 @@ export const MatrixView: React.FC = () => {
                       <ItemImage item={partner} showBadge={false} className="w-full h-full" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold font-mono">{partner.id}</span>
-                        <span className="text-xs font-bold">{status.symbol}</span>
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="text-[10px] font-bold font-mono">{partner.id}</span>
+                          {partner.category === 'shirt' && partner.isOuterwear && (
+                            <span className="px-1 py-0.5 rounded text-[8px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60 flex-shrink-0">
+                              🧥 羽織り
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-xs font-bold flex-shrink-0">{status.symbol}</span>
                       </div>
                       <div className="text-[9px] truncate opacity-90">{partner.name}</div>
                     </div>
@@ -439,7 +449,7 @@ export const MatrixView: React.FC = () => {
       )}
 
       {/* 第3層：全体マトリックス表（高密度表＋フィルター、常時表示） */}
-      <section className="bg-slate-850 border border-slate-700/80 rounded-2xl shadow-xl overflow-hidden">
+      <section className="bg-slate-800/90 border border-slate-700/80 rounded-2xl shadow-xl overflow-hidden">
         <div className="w-full p-3.5 bg-slate-800 flex items-center justify-between text-left border-b border-slate-700/60">
           <div className="flex items-center gap-2">
             <Grid className="w-4 h-4 text-blue-400" />
@@ -568,7 +578,7 @@ export const MatrixView: React.FC = () => {
                                   {shirt.name.slice(0, 5)}
                                 </span>
                                 {shirt.isOuterwear && (
-                                  <span className="text-[8px] font-bold text-indigo-300 bg-indigo-950/80 px-1 py-0.2 rounded border border-indigo-700/50 block w-fit mt-0.5">
+                                  <span className="text-[8px] font-bold text-indigo-300 bg-indigo-950/80 px-1 py-0.5 rounded border border-indigo-700/50 block w-fit mt-0.5">
                                     🧥
                                   </span>
                                 )}

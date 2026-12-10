@@ -44,7 +44,7 @@ const AppShell: React.FC = () => {
             <div>
               <div className="flex items-center gap-1.5">
                 <h1 className="text-base font-extrabold text-white tracking-tight">Smart Closet</h1>
-                <span className="text-[10px] bg-blue-600/30 text-blue-300 font-bold px-1.5 py-0.2 rounded border border-blue-500/40">
+                <span className="text-[10px] bg-blue-600/30 text-blue-300 font-bold px-1.5 py-0.5 rounded border border-blue-500/40">
                   1秒即決
                 </span>
               </div>

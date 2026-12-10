@@ -73,7 +73,6 @@ const {
   validateAndBuildRebuildDiffs,
   applyRebuildDiffs,
   setShirtOuterwear,
-  TODAY_TOP_CATEGORY_FILTER_OPTIONS,
   SHIRT_CATEGORY_FILTER_OPTIONS,
   GALLERY_CATEGORY_FILTER_OPTIONS,
   MATRIX_CATEGORY_FILTER_OPTIONS,
@@ -5995,15 +5994,6 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   );
 
   // 4. Phase 1: 画面共通フィルター定義の単一正本化と用語集整合性検証
-  assert.deepEqual(
-    TODAY_TOP_CATEGORY_FILTER_OPTIONS,
-    [
-      { id: 'single', label: '👔 1枚もの' },
-      { id: 'outerwear', label: '🧥 羽織り' },
-    ],
-    'TODAY_TOP_CATEGORY_FILTER_OPTIONS must have 2 options (single and outerwear)'
-  );
-
   assert.deepEqual(
     SHIRT_CATEGORY_FILTER_OPTIONS,
     [

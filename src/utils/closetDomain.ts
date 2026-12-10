@@ -4203,16 +4203,6 @@ export interface FilterOption<T extends string = string> {
 }
 
 /**
- * 朝画面のトップス分類フィルター（1枚もの／羽織り）
- */
-export type TodayTopCategoryFilter = 'single' | 'outerwear';
-
-export const TODAY_TOP_CATEGORY_FILTER_OPTIONS: readonly FilterOption<TodayTopCategoryFilter>[] = [
-  { id: 'single', label: '👔 1枚もの' },
-  { id: 'outerwear', label: '🧥 羽織り' },
-] as const;
-
-/**
  * シャツ分類フィルター（ワードローブ整理）
  */
 export type ShirtCategoryFilter = 'all' | 'single' | 'outerwear';

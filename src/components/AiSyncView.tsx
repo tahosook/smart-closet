@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Copy,
   Check,
@@ -107,6 +107,14 @@ export const AiSyncView: React.FC = () => {
     importBatchGarments,
     triggerBackgroundPush,
   } = useClosetStore();
+
+  const activeWifeNgPairs = useMemo(() => {
+    const activeShirtIdSet = new Set(shirts.map((s) => s.id));
+    const activePantsIdSet = new Set(pants.map((p) => p.id));
+    return wifeNgPairs.filter(
+      (ng) => activeShirtIdSet.has(ng.shirtId) && activePantsIdSet.has(ng.pantsId)
+    );
+  }, [shirts, pants, wifeNgPairs]);
 
   // Registration Mode ('single' or 'batch')
   const [registrationMode, setRegistrationMode] = useState<'single' | 'batch'>('single');
@@ -1259,7 +1267,7 @@ ${wifeNgSummary}
       <div className="p-4 bg-gradient-to-r from-blue-950/70 via-slate-900 to-indigo-950/70 border border-blue-800/50 rounded-2xl shadow-xl">
         <div className="flex items-center gap-2 text-blue-400 font-bold text-sm mb-1">
           <Sparkles className="w-4 h-4 text-blue-400" />
-          <span>服の追加・AI相談 (Add & AI Sync)</span>
+          <span>追加・相談</span>
         </div>
         <p className="text-xs text-slate-300 leading-relaxed">
           新しい服の写真を選ぶだけで、Gemini が種別・A4参照の色パレット・寸法・名前・切り抜き範囲・既存服との相性を全自動判定します。事前の種別選択や名前入力は不要です。
@@ -1626,7 +1634,9 @@ ${wifeNgSummary}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {(manualCategory === 'shirt'
                         ? SHIRT_SLEEVE_PRESETS
-                        : PANTS_SLEEVE_PRESETS
+                        : manualCategory === 'pants'
+                        ? PANTS_SLEEVE_PRESETS
+                        : [...SHIRT_SLEEVE_PRESETS, ...PANTS_SLEEVE_PRESETS]
                       ).map((preset) => {
                         const isSelected = manualSleeve === preset;
                         return (
@@ -1652,11 +1662,11 @@ ${wifeNgSummary}
           )}
 
           {/* 奥様NGの注意喚起 */}
-          {wifeNgPairs.length > 0 && (
+          {activeWifeNgPairs.length > 0 && (
             <div className="p-2.5 bg-rose-950/40 border border-rose-800/40 rounded-xl flex items-center gap-2 text-[11px] text-rose-300">
               <ShieldCheck className="w-4 h-4 flex-shrink-0 text-rose-400" />
               <span>
-                登録済みの<strong>奥様NG（{wifeNgPairs.length}件）</strong>と競合しないようプロンプトを構築します。
+                登録済みの<strong>奥様NG（{activeWifeNgPairs.length}件）</strong>と競合しないようプロンプトを構築します。
               </span>
             </div>
           )}
@@ -1951,7 +1961,7 @@ ${wifeNgSummary}
                   </div>
 
                   {/* Toggle Checkbox */}
-                  <label className="min-h-[44px] flex items-center gap-2.5 p-2 rounded-xl bg-slate-900 border border-slate-800 cursor-pointer hover:bg-slate-850 transition-colors">
+                  <label className="min-h-[44px] flex items-center gap-2.5 p-2 rounded-xl bg-slate-900 border border-slate-800 cursor-pointer hover:bg-slate-800/80 transition-colors">
                     <input
                       type="checkbox"
                       checked={applySmartCrop}
@@ -2058,7 +2068,7 @@ ${wifeNgSummary}
                     onChange={(e) =>
                       handleUpdateDraftField('dressScore', parseFloat(e.target.value))
                     }
-                    className="w-full accent-amber-500"
+                    className="w-full accent-amber-500 min-h-[44px]"
                   />
                 </div>
                 <div>
@@ -2077,7 +2087,7 @@ ${wifeNgSummary}
                     onChange={(e) =>
                       handleUpdateDraftField('comfortScore', parseFloat(e.target.value))
                     }
-                    className="w-full accent-emerald-500"
+                    className="w-full accent-emerald-500 min-h-[44px]"
                   />
                 </div>
               </div>
@@ -2403,7 +2413,7 @@ ${wifeNgSummary}
                                 </label>
 
                                 <div className="flex items-center gap-2.5 pt-1">
-                                  <div className="w-16 h-22 rounded-lg overflow-hidden bg-slate-950 border border-slate-700 flex-shrink-0 relative">
+                                  <div className="w-16 h-[88px] rounded-lg overflow-hidden bg-slate-950 border border-slate-700 flex-shrink-0 relative">
                                     {previewUrl ? (
                                       <img
                                         src={previewUrl}
@@ -2752,11 +2762,11 @@ ${wifeNgSummary}
               />
             </div>
 
-            {wifeNgPairs.length > 0 && (
+            {activeWifeNgPairs.length > 0 && (
               <div className="p-2.5 bg-rose-950/40 border border-rose-800/40 rounded-xl flex items-center gap-2 text-[11px] text-rose-300">
                 <ShieldCheck className="w-4 h-4 flex-shrink-0 text-rose-400" />
                 <span>
-                  登録済みの<strong>奥様NG（{wifeNgPairs.length}件）</strong>も注意喚起（おすすめ除外対象）としてプロンプトに含めます。
+                  登録済みの<strong>奥様NG（{activeWifeNgPairs.length}件）</strong>も注意喚起（おすすめ除外対象）としてプロンプトに含めます。
                 </span>
               </div>
             )}
