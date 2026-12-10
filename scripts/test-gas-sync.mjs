@@ -7952,6 +7952,145 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   saveFailedDriveUploadsToStorage(mockStorage, stillFailed);
   assert.equal(storageMap.has(FAILED_DRIVE_UPLOADS_STORAGE_KEY), false);
 
+  // 4. 【Must修正回帰】単一登録で IndexedDB 本保存（saveImageBlob）自体が失敗した場合のリカバリ検証
+  const localSaveFailureEntry = {
+    itemId: 'S12',
+    label: '3:4正規化版',
+    failedAt: 1700000004000,
+    needsLocalSave: true,
+    cropBox: { ymin: 100, xmin: 150, ymax: 900, xmax: 850 },
+  };
+  saveFailedDriveUploadsToStorage(mockStorage, [localSaveFailureEntry]);
+  const rawLocalFailJson = storageMap.get(FAILED_DRIVE_UPLOADS_STORAGE_KEY);
+  assert.equal(rawLocalFailJson.includes('dataUrl'), false, 'dataUrl must NEVER be stored in localStorage');
+  const restoredLocalFail = loadFailedDriveUploadsFromStorage(mockStorage);
+  assert.equal(restoredLocalFail.length, 1);
+  assert.equal(restoredLocalFail[0].needsLocalSave, true);
+  assert.deepEqual(restoredLocalFail[0].cropBox, { ymin: 100, xmin: 150, ymax: 900, xmax: 850 });
+
+  // 4a. 再試行時に本保存も再び失敗した場合、Drive 送信へ進まず failedItemIds に残ること
+  let uploadCalledDuringSaveFail = false;
+  const saveFailRes = await processDriveRetryUploads(
+    restoredLocalFail,
+    async () => null,
+    async () => {
+      uploadCalledDuringSaveFail = true;
+      return { ok: true };
+    },
+    {
+      hasDriveConfig: true,
+      recoverLocalImageFn: async () => ({
+        blob: { size: 123 },
+        dataUrl: 'data:image/jpeg;base64,s12_recovered',
+      }),
+      saveImageBlobFn: async () => {
+        throw new Error('IndexedDB quota exceeded');
+      },
+    }
+  );
+  assert.equal(uploadCalledDuringSaveFail, false, 'Drive upload must NOT run if saveImageBlob fails');
+  assert.deepEqual(saveFailRes.locallySavedItemIds, []);
+  assert.deepEqual(saveFailRes.failedItemIds, ['S12']);
+
+  // 4b. 再試行時に本保存が成功し Drive 送信が失敗した場合、locallySavedItemIds に記録され STORE_IMAGES に定着すること
+  const savedStoreImages = {};
+  const saveOkDriveFailRes = await processDriveRetryUploads(
+    restoredLocalFail,
+    async (id) => savedStoreImages[id] ?? null,
+    async () => ({ ok: false, error: 'Network offline' }),
+    {
+      hasDriveConfig: true,
+      recoverLocalImageFn: async () => ({
+        blob: { size: 456 },
+        dataUrl: 'data:image/jpeg;base64,s12_recovered_ok',
+      }),
+      saveImageBlobFn: async (id, _blob) => {
+        savedStoreImages[id] = 'data:image/jpeg;base64,s12_recovered_ok';
+      },
+    }
+  );
+  assert.deepEqual(saveOkDriveFailRes.locallySavedItemIds, ['S12']);
+  assert.deepEqual(saveOkDriveFailRes.failedItemIds, ['S12']);
+  assert.equal(savedStoreImages.S12, 'data:image/jpeg;base64,s12_recovered_ok');
+
+  // 4c. 次の再試行では needsLocalSave を外した状態でも STORE_IMAGES から Drive 送信が完了すること
+  const locallySavedSet = new Set(saveOkDriveFailRes.locallySavedItemIds);
+  const nextFailedQueue = restoredLocalFail
+    .filter((it) => saveOkDriveFailRes.failedItemIds.includes(it.itemId))
+    .map((it) => {
+      if (!locallySavedSet.has(it.itemId)) return it;
+      const { needsLocalSave: _f, cropBox: _c, ...rest } = it;
+      return rest;
+    });
+  assert.equal(nextFailedQueue[0].needsLocalSave, undefined);
+
+  let recoverCalledAfterLocalSave = false;
+  const uploadedAfterLocalSave = [];
+  const driveRetryAfterSaveRes = await processDriveRetryUploads(
+    nextFailedQueue,
+    async (id) => savedStoreImages[id] ?? null,
+    async (payload) => {
+      uploadedAfterLocalSave.push(payload);
+      return { ok: true };
+    },
+    {
+      hasDriveConfig: true,
+      recoverLocalImageFn: async () => {
+        recoverCalledAfterLocalSave = true;
+        return null;
+      },
+      saveImageBlobFn: async () => {},
+    }
+  );
+  assert.equal(recoverCalledAfterLocalSave, false, 'Once saved in STORE_IMAGES, draft recovery must not be needed');
+  assert.deepEqual(driveRetryAfterSaveRes.succeededItemIds, ['S12']);
+  assert.equal(uploadedAfterLocalSave[0].dataUrl, 'data:image/jpeg;base64,s12_recovered_ok');
+
+  // 4d. GAS 未設定（hasDriveConfig: false）時は本保存完了のみで再試行成功すること
+  const savedLocalOnlyImages = {};
+  let uploadCalledWithoutGas = false;
+  const localOnlyRetryRes = await processDriveRetryUploads(
+    restoredLocalFail,
+    async (id) => savedLocalOnlyImages[id] ?? null,
+    async () => {
+      uploadCalledWithoutGas = true;
+      return { ok: true };
+    },
+    {
+      hasDriveConfig: false,
+      recoverLocalImageFn: async () => ({
+        blob: { size: 789 },
+        dataUrl: 'data:image/jpeg;base64,s12_local_only',
+      }),
+      saveImageBlobFn: async (id) => {
+        savedLocalOnlyImages[id] = 'data:image/jpeg;base64,s12_local_only';
+      },
+    }
+  );
+  assert.equal(uploadCalledWithoutGas, false, 'Drive upload must not run when GAS is unconfigured');
+  assert.deepEqual(localOnlyRetryRes.locallySavedItemIds, ['S12']);
+  assert.deepEqual(localOnlyRetryRes.succeededItemIds, ['S12']);
+  assert.deepEqual(localOnlyRetryRes.failedItemIds, []);
+
+  // 4e. needsLocalSave でないアイテム（まとめ撮り等）の STORE_IMAGES 欠落時は引き続き下書きへフォールバックしないこと
+  let recoverCalledForBatch = false;
+  const batchGuardRes = await processDriveRetryUploads(
+    [{ itemId: 'P18', label: '3:4正規化版' }],
+    async () => null,
+    async () => ({ ok: true }),
+    {
+      hasDriveConfig: true,
+      recoverLocalImageFn: async () => {
+        recoverCalledForBatch = true;
+        return { blob: { size: 1 }, dataUrl: 'data:image/jpeg;base64,wrong' };
+      },
+      saveImageBlobFn: async () => {},
+    }
+  );
+  assert.equal(recoverCalledForBatch, false, 'Non-needsLocalSave item must NEVER fallback to draft recovery');
+  assert.deepEqual(batchGuardRes.missingImageItemIds, ['P18']);
+  assert.deepEqual(batchGuardRes.failedItemIds, ['P18']);
+
   console.log('  ✅ Single-item Drive failure merge & retry recovery verified');
 }
 
