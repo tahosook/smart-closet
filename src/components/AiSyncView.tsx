@@ -38,7 +38,6 @@ import {
   getNextSequentialId,
   switchDraftItemCategory,
   GARMENT_COLOR_PALETTE,
-  GARMENT_COLOR_ANCHOR_GUIDE,
   isValidGarmentColor,
   normalizeCropBox,
   validateGarmentMeasurements,
@@ -48,8 +47,12 @@ import {
   mergeFailedDriveUploads,
   copyTextToClipboard,
   CopyFeedbackStatus,
-  buildShoppingConsultationPrompt,
 } from '../utils/closetDomain';
+import {
+  buildSingleRegistrationPrompt,
+  buildBatchRegistrationPrompt,
+  buildShoppingConsultationPrompt,
+} from '../utils/prompts';
 import {
   saveDraftImage,
   getDraftImage,
@@ -590,272 +593,24 @@ export const AiSyncView: React.FC = () => {
 
   // プロンプトの生成とコピー（通常モード／まとめ撮りモード）
   const handleCopyPromptAndData = async () => {
-    const activeShirts = mergedClosetData.items.filter(
-      (item) => item.category === 'shirt' && !item.archived
-    );
-    const activePants = mergedClosetData.items.filter(
-      (item) => item.category === 'pants' && !item.archived
-    );
-
-    const shirtsSummary = activeShirts
-      .map(
-        (s) =>
-          `- [${s.id}] ${s.name}（区分: ${s.isOuterwear ? '羽織り' : '1枚もの'}、色: ${s.color ?? '未確定'}、${s.seasonSleeve}、ドレス度${s.dressScore}、快適度${s.comfortScore}）: ${s.notes}`
-      )
-      .join('\n');
-
-    const pantsSummary = activePants
-      .map(
-        (p) =>
-          `- [${p.id}] ${p.name}（色: ${p.color ?? '未確定'}、${p.seasonSleeve}、ドレス度${p.dressScore}、快適度${p.comfortScore}）: ${p.notes}`
-      )
-      .join('\n');
-
-    const activeShirtIdSet = new Set(activeShirts.map((s) => s.id));
-    const activePantsIdSet = new Set(activePants.map((p) => p.id));
-    const activeWifeNgPairs = wifeNgPairs.filter(
-      (ng) => activeShirtIdSet.has(ng.shirtId) && activePantsIdSet.has(ng.pantsId)
-    );
-
-    const wifeNgSummary =
-      activeWifeNgPairs.length > 0
-        ? activeWifeNgPairs.map((ng) => `- ${ng.shirtId} × ${ng.pantsId}: ${ng.reason}`).join('\n')
-        : 'なし';
-
-    // まとめ撮りモード専用プロンプトの生成
-    if (registrationMode === 'batch') {
-      const promptText = `あなたは40代後半男性（オフィス出社・リモートワーク併用）専属のプロスタイリストAIです。
-添付された【複数着（推奨2〜3着・最大3着）が写った写真】を解析し、それぞれの服について相性・NG・寸法・切り抜き領域を判定した【まとめ撮り一括登録用JSON】を出力してください。
-（※各服のID採番および双方向リンク更新はアプリ側で決定論的に自動マージされます）
-
-### 登録写真の基準化指示（色・寸法・切り抜き）
-1. **ホワイトバランスと13色パレット判定**:
-   - 写真内に置かれたA4白用紙（210×297mm、白）を全着共通のホワイトバランス基準とし、照明の色かぶりを差し引いたうえで各服の色（color）を判定してください。
-   - 各服の色は必ず次の【13色パレット】から1つ選択してください:
-     ${GARMENT_COLOR_PALETTE.join('／')}
-   - 色の境界判定アンカー:
-${GARMENT_COLOR_ANCHOR_GUIDE}
-   - 各服のアイテム名（name）の色表記も、13色パレットの語彙に寄せて命名してください（例: 「ネイビー」ではなく「濃紺」）。
-
-2. **A4用紙を基準とした実寸（cm）推定**:
-   - 写真内のA4白用紙（長辺297mm × 短辺210mm）を共通の物差しとして、各服の主要寸法（実寸目安）を cm（10〜200cm、0.5cm刻み）で推定し、"measurements" に格納してください。
-     - シャツ（shirt）の場合:
-       - bodyLength: 着丈（衿リブ下〜裾）
-       - chestWidth: 身幅（両脇下の直線距離）
-       - shoulderWidth: 肩幅（両肩先の直線距離）
-       - sleeveLength: 袖丈（肩先〜袖口）
-     - パンツ（pants）の場合:
-       - waist: ウエスト内周目安（平置き×2）
-       - inseam: 股下（股の十字縫い目〜裾）
-       - totalLength: 総丈（ウエスト上端〜裾）
-       - hemWidth: 裾幅（裾の直線距離）
-   - 写真内にA4用紙が写っていない場合は推定せず、"measurements": null としてください（推定値は買い物比較用の目安です）。
-
-3. **着ごとの服領域座標（cropBox）の出力**:
-   - 写真からA4用紙や周囲の床・背景、および【隣の服】を除いた「その服本体のみの外接矩形」を、画像全体の幅・高さを 0〜1000 とした正規化整数座標で "cropBox" として各着ごとに出力してください:
-     {"ymin": 上端0..1000, "xmin": 左端0..1000, "ymax": 下端0..1000, "xmax": 右端0..1000}
-   - 服領域が判別できない場合は "cropBox": null としてください。
-
-### 服の検出と判定指示
-- 写真内のすべての服（1〜3着、最大3着）を検出し、左から順（または上から順）に配列 "garments" として出力してください。
-- 各服のカテゴリ: シャツ（shirt）かパンツ（pants）かを写真から自動判定してください。
-- 各服のスコア判定: 40代男性のTPO（出社・リモート）に応じたドレス度（dressScore: 1.0〜5.0）、快適度（comfortScore: 1.0〜5.0）を写真の生地感やシルエットから付与してください。
-- 各服の羽織り分類（isOuterwear）: シャツ（shirt）の場合、カーディガン・ジップアップ・ジップパーカー・ニットジャケット等の羽織り系なら "isOuterwear": true、Tシャツ・シャツ・スウェット等の1枚ものなら "isOuterwear": false としてください。パンツ（pants）の場合は省略または false としてください。
-- 各服の季節・袖丈（seasonSleeve）: 写真からシャツなら「長袖・通年 / 春夏秋・七分袖 / 春夏・半袖 / 秋冬・長袖」、パンツなら「通年 / 春夏秋 / 春夏 / 秋冬」を判定してください。
-- ユーザー補足メモ: ${optionalNote.trim() || '特になし（写真からすべて判定してください）'}
-
-### 組み合わせる相手の現有ワードローブ一覧
-【現有シャツ一覧】
-${shirtsSummary}
-
-【現有パンツ一覧】
-${pantsSummary}
-
-【登録済み 奥様NGペア（これらは絶対に推薦せずNGとして扱うこと）】
-${wifeNgSummary}
-
-### 判定・スタイリング絶対原則（奥様からのダメ出しを完全回避すること）
-1. **同系色・濃紺同士の禁止**: 上下ともに濃紺・インディゴになる組み合わせ（例: 濃紺シャツ × 濃紺系パンツ）は作業着・パジャマに見えるため絶対NG（ngIdsに追加、ngReasonを明記）。
-2. **淡青×青デニムの禁止**: サックス（淡青）にブルーデニム（ブルー）を合わせると全身が水色で繋がり休日のおじさん感が出るため絶対NG。
-3. **淡色×淡色の膨張禁止**: 生成りに淡いグレージュやライトグレーを合わせると輪郭がぼやけて膨張して見えるため絶対NG。
-4. **柄×柄の完全禁止**: チェック・ストライプ・小紋柄シャツと柄パンツは絶対NG。柄パンツは白無地シャツで消化すること。
-5. **TPO分離と出社スウェット除外**:
-   - 出社時（officeRecommendIds）: ドレス度 3.5 以上を優先。スウェット・ジョガー系（ドレス度 3.0 未満）は出社候補から除外。
-   - リモート時（remoteRecommendIds）: 快適度 4.0 以上を優先。
-6. **買い足しハブ（黒スラックス等）の優遇**: もし黒の綺麗めテーパードスラックスが追加された場合は、出社相手に困っていたシャツの出社第1〜第2候補ハブとして積極的に組み込んでください。
-7. **排他制約と相性の対象範囲（重要）**:
-   - officeRecommendIds / remoteRecommendIds と ngIds に同一のIDを重複して含めないでください。
-   - **バッチ内の服同士の相性は含めず、現存する相手カテゴリの服（現有シャツ一覧／現有パンツ一覧）のIDのみを指定してください。**
-
-### 出力スキーマ厳密制約（まとめ撮り一括登録用JSON）
-\`\`\`json
-{
-  "garments": [
-    {
-      "category": "shirt または pants",
-      "name": "13色パレットの語彙に寄せた適切な日本語名称",
-      "color": "13色パレット（白／生成り／ベージュ／黒／チャコール／ミディアムグレー／ライトグレー／グレージュ／濃紺／ブルー／淡青／オリーブ／ブラウン）から1つ選択",
-      "isOuterwear": false,
-      "seasonSleeve": "写真から判定した季節・袖丈（シャツ: 長袖・通年 / 春夏秋・七分袖 / 春夏・半袖 / 秋冬・長袖、パンツ: 通年 / 春夏秋 / 春夏 / 秋冬）",
-      "dressScore": 4.0,
-      "comfortScore": 4.0,
-      "measurements": {
-        "bodyLength": 72.0,
-        "chestWidth": 54.0,
-        "shoulderWidth": 46.0,
-        "sleeveLength": 60.0
-      },
-      "cropBox": {
-        "ymin": 120,
-        "xmin": 180,
-        "ymax": 890,
-        "xmax": 450
-      },
-      "officeRecommendIds": ["相手カテゴリの現存ID"],
-      "remoteRecommendIds": ["相手カテゴリの現存ID"],
-      "ngIds": ["相手カテゴリの現存ID"],
-      "ngReason": "なし（またはNG理由）",
-      "notes": "写真から読み取った素材感・シルエットの簡潔なメモ"
-    }
-  ]
-}
-\`\`\`
-
-※重要制約:
-- 検出する服は写真内の最大3着までとしてください（1〜3着）。
-- ID（id）および画像パス（imageUrl）はアプリ側で決定論的に連番採番・割り当てを行うため、Gemini側での出力は不要です（出力されていてもアプリ側で安全に再採番されます）。
-- A4用紙が確認できない場合、measurements は null としてください。
-- 出力形式: 説明文や前置きは一切含めず、上記スキーマを満たす単一の有効なJSONコードブロック（\`\`\`json ... \`\`\`）のみを出力してください。`;
-
-      const ok = await copyTextToClipboard(promptText);
-      triggerCopyFeedback(setCopiedPromptStatus, promptTimerRef, ok);
-      return;
-    }
-
-    // 手動指定がある場合のインストラクション
-    const categoryInstruction =
-      manualCategory !== 'auto'
-        ? `- カテゴリ指定: 必ず "${manualCategory}"（${manualCategory === 'shirt' ? 'シャツ' : 'パンツ'}）として判定してください。`
-        : `- カテゴリ判定: 添付の写真を見て、シャツ（shirt）かパンツ（pants）かを自動判定してください。`;
-
-    const nameInstruction = manualItemName.trim()
-      ? `- アイテム名指定: "${manualItemName.trim()}"`
-      : `- アイテム名判定: 写真の視覚的特徴（色・トーン・柄・素材感・シルエット等）から適切な日本語アイテム名を命名してください。`;
-
-    const sleeveInstruction = manualSleeve
-      ? `- 季節・袖丈指定: "${manualSleeve}"`
-      : `- 季節・袖丈判定: 写真から季節・袖丈（シャツなら「長袖・通年」「春夏秋・七分袖」「春夏・半袖」「秋冬・長袖」、パンツなら「通年」「春夏秋」「春夏」「秋冬」のいずれか）を判定してください。`;
-
-    let outerwearInstruction = `- 羽織り分類（isOuterwear）: シャツ（shirt）の場合、カーディガン・ジップアップ・ジップパーカー・ニットジャケット等の羽織り系なら "isOuterwear": true、Tシャツ・シャツ・スウェット等の1枚ものなら "isOuterwear": false を指定してください。パンツ（pants）の場合は出力しないでください（または null / false）。`;
-    if (manualIsOuterwear === 'outerwear') {
-      outerwearInstruction = `- 羽織り分類指定: シャツの場合は必ず "isOuterwear": true（カーディガン／ジップアップ／パーカー等の羽織り）として出力してください。`;
-    } else if (manualIsOuterwear === 'single') {
-      outerwearInstruction = `- 羽織り分類指定: シャツの場合は必ず "isOuterwear": false（1枚ものトップス）として出力してください。`;
-    }
-
-    const promptText = `あなたは40代後半男性（オフィス出社・リモートワーク併用）専属のプロスタイリストAIです。
-添付された服の写真を解析し、以下の指示および現在のワードローブ一覧と照らし合わせ、相性・NGを判定した【新規1着分のみのJSONオブジェクト】を出力してください。
-（※全体データではなく、新規追加する1着分のみを単一JSONオブジェクトとして出力してください。双方向のリンク更新はアプリ側で自動マージされます）
-
-### 登録写真の基準化指示（色・寸法・切り抜き）
-1. **ホワイトバランスと13色パレット判定**:
-   - 写真内に置かれたA4白用紙（210×297mm、白）をホワイトバランスの基準とし、照明の色かぶりを差し引いたうえで服の色（color）を判定してください。
-   - 服の色は必ず次の【13色パレット】から1つ選択してください:
-     ${GARMENT_COLOR_PALETTE.join('／')}
-   - 色の境界判定アンカー:
-${GARMENT_COLOR_ANCHOR_GUIDE}
-   - 新規アイテムのアイテム名（name）の色表記も、13色パレットの語彙に寄せて命名してください（例: 「ネイビー」ではなく「濃紺」）。
-
-2. **A4用紙を基準とした実寸（cm）推定**:
-   - 写真内にA4白用紙（長辺297mm × 短辺210mm）が確認できる場合、用紙を物差しとして主要寸法（実寸目安）を cm（10〜200cm、0.5cm刻み）で推定し、"measurements" に格納してください。
-     - シャツ（shirt）の場合:
-       - bodyLength: 着丈（衿リブ下〜裾）
-       - chestWidth: 身幅（両脇下の直線距離）
-       - shoulderWidth: 肩幅（両肩先の直線距離）
-       - sleeveLength: 袖丈（肩先〜袖口）
-     - パンツ（pants）の場合:
-       - waist: ウエスト内周目安（平置き×2）
-       - inseam: 股下（股の十字縫い目〜裾）
-       - totalLength: 総丈（ウエスト上端〜裾）
-       - hemWidth: 裾幅（裾の直線距離）
-   - 写真内にA4用紙が写っていない場合は推定せず、"measurements": null としてください（推定値は買い物比較用の目安です）。
-
-3. **服の領域座標（cropBox）の出力**:
-   - 写真からA4用紙や周囲の床・背景を除いた「服本体のみの外接矩形」を、画像全体の幅・高さを 0〜1000 とした正規化整数座標で "cropBox" として出力してください:
-     {"ymin": 上端0..1000, "xmin": 左端0..1000, "ymax": 下端0..1000, "xmax": 右端0..1000}
-   - 服領域が判別できない場合は "cropBox": null としてください。
-
-### 新規追加する服の判定指示
-${categoryInstruction}
-- IDと画像パスの決定順序:
-  - シャツ（shirt）と判定した場合: "id": "${nextShirtId}", "imageUrl": "/images/${nextShirtId}.jpg"
-  - パンツ（pants）と判定した場合: "id": "${nextPantsId}", "imageUrl": "/images/${nextPantsId}.jpg"
-${nameInstruction}
-${sleeveInstruction}
-${outerwearInstruction}
-- スコア判定: 40代男性のTPO（出社・リモート）に応じたドレス度（dressScore: 1.0〜5.0）、快適度（comfortScore: 1.0〜5.0）を写真の生地感やシルエットから付与してください。
-- ユーザー補足メモ: ${optionalNote.trim() || '特になし（写真からすべて判定してください）'}
-
-### 組み合わせる相手の現有ワードローブ一覧
-【現有シャツ一覧】
-${shirtsSummary}
-
-【現有パンツ一覧】
-${pantsSummary}
-
-【登録済み 奥様NGペア（これらは絶対に推薦せずNGとして扱うこと）】
-${wifeNgSummary}
-
-### 判定・スタイリング絶対原則（奥様からのダメ出しを完全回避すること）
-1. **同系色・濃紺同士の禁止**: 上下ともに濃紺・インディゴになる組み合わせ（例: S1 濃紺 × P1/P5/P6/P8/P11 濃紺系パンツ）は作業着・パジャマに見えるため絶対NG（ngIdsに追加、ngReasonを明記）。
-2. **淡青×青デニムの禁止**: S3 サックス（淡青）にブルーデニム（P4/P7/P15: ブルー）を合わせると全身が水色で繋がり休日のおじさん感が出るため絶対NG。
-3. **淡色×淡色の膨張禁止**: S8 生成りに淡いグレージュやライトグレー（P3/P9/P13）を合わせると輪郭がぼやけて膨張して見えるため絶対NG。
-4. **柄×柄の完全禁止**: チェック・ストライプ・小紋柄シャツ（S5/S6/S9）と柄パンツ（P5/P10/P11）は絶対NG。柄パンツは白無地シャツ（S2/S4/S7）で消化すること。
-5. **TPO分離と出社スウェット除外**:
-   - 出社時（officeRecommendIds）: ドレス度 3.5 以上を優先。スウェット・ジョガー系（P2/P4/P13/P14/P15：ドレス度 3.0 未満）は出社候補から除外。
-   - リモート時（remoteRecommendIds）: 快適度 4.0 以上を優先。
-6. **買い足しハブ（黒スラックス等）の優遇**: もし黒の綺麗めテーパードスラックスが追加された場合は、出社相手に困っていたシャツの出社第1〜第2候補ハブとして積極的に組み込んでください。
-7. **排他制約**: officeRecommendIds / remoteRecommendIds と ngIds に同一のIDを重複して含めないでください。相手カテゴリの現存IDのみを指定してください。
-
-### 出力スキーマ厳密制約（新規1着分の単一JSONオブジェクトのみを出力すること）
-\`\`\`json
-{
-  "id": "写真からシャツと判定した場合は \\"${nextShirtId}\\"、パンツと判定した場合は \\"${nextPantsId}\\"",
-  "category": "写真から判定した種別（\\"shirt\\" または \\"pants\\"）",
-  "name": "13色パレットの語彙に寄せた適切な日本語名称",
-  "color": "13色パレット（白／生成り／ベージュ／黒／チャコール／ミディアムグレー／ライトグレー／グレージュ／濃紺／ブルー／淡青／オリーブ／ブラウン）から1つ選択",
-  "isOuterwear": false,
-  "imageUrl": "写真からシャツと判定した場合は \\"/images/${nextShirtId}.jpg\\"、パンツと判定した場合は \\"/images/${nextPantsId}.jpg\\"",
-  "seasonSleeve": "写真から判定した季節・袖丈（シャツ: 長袖・通年 / 春夏秋・七分袖 / 春夏・半袖 / 秋冬・長袖、パンツ: 通年 / 春夏秋 / 春夏 / 秋冬）",
-  "dressScore": 4.0,
-  "comfortScore": 4.0,
-  "measurements": {
-    "bodyLength": 72.0,
-    "chestWidth": 54.0,
-    "shoulderWidth": 46.0,
-    "sleeveLength": 60.0
-  },
-  "cropBox": {
-    "ymin": 120,
-    "xmin": 180,
-    "ymax": 890,
-    "xmax": 820
-  },
-  "officeRecommendIds": ["相手カテゴリの現存ID"],
-  "remoteRecommendIds": ["相手カテゴリの現存ID"],
-  "ngIds": ["相手カテゴリの現存ID"],
-  "ngReason": "なし（またはNG理由）",
-  "notes": "写真から読み取った素材感・シルエット・役割の簡潔なメモ"
-}
-\`\`\`
-
-※重要制約（アプリの自動検証必須条件）:
-- シャツ（shirt）と判定した場合は、必ず id: "${nextShirtId}"、imageUrl: "/images/${nextShirtId}.jpg" としてください。
-- パンツ（pants）と判定した場合は、必ず id: "${nextPantsId}"、imageUrl: "/images/${nextPantsId}.jpg" としてください。
-- category と id の接頭辞（S / P）の不一致は、アプリのデータ保護検証によって自動で拒否されます。
-- isOuterwear: シャツの場合は羽織り系なら true、1枚ものなら false としてください（パンツの場合は出力不要）。
-- A4用紙が確認できない場合、measurements は null としてください。
-- 出力形式: 説明文や前置きは一切含めず、上記スキーマを満たす単一の有効なJSONコードブロック（\`\`\`json ... \`\`\`）のみを出力してください。`;
+    const promptText =
+      registrationMode === 'batch'
+        ? buildBatchRegistrationPrompt({
+            items: mergedClosetData.items,
+            wifeNgPairs,
+            optionalNote,
+          })
+        : buildSingleRegistrationPrompt({
+            items: mergedClosetData.items,
+            wifeNgPairs,
+            nextShirtId,
+            nextPantsId,
+            optionalNote,
+            manualCategory,
+            manualIsOuterwear,
+            manualItemName,
+            manualSleeve,
+          });
 
     const ok = await copyTextToClipboard(promptText);
     triggerCopyFeedback(setCopiedPromptStatus, promptTimerRef, ok);

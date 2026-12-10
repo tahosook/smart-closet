@@ -10,7 +10,6 @@ import {
   analyzeWardrobeStats,
   getNextSequentialId,
   setShirtOuterwear,
-  buildShoppingConsultationPrompt,
   executeDuplicateMerge,
   computeRebuildDiffs,
   applyRebuildDiffs,
@@ -30,6 +29,7 @@ import {
   shouldAutoOpenOuterwearPicker,
   resolveTodayTopSelection,
 } from '../../src/utils/closetDomain.ts';
+import { buildShoppingConsultationPrompt } from '../../src/utils/prompts.ts';
 import { reconcileSyncResponse } from '../../src/utils/syncReconcile.ts';
 import {
   getClosetFixture,

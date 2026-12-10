@@ -2,8 +2,6 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateClosetDataSchema,
-  buildWardrobeRebuildPrompt,
-  buildQuickRebuildPrompt,
   buildBatchRebuildFieldSelections,
   formatGarmentMeasurements,
   areMeasurementsEqual,
@@ -12,6 +10,10 @@ import {
   validateAndBuildRebuildDiffs,
   applyRebuildDiffs,
 } from '../../src/utils/closetDomain.ts';
+import {
+  buildWardrobeRebuildPrompt,
+  buildQuickRebuildPrompt,
+} from '../../src/utils/prompts.ts';
 
 describe('Wardrobe Rebuild Domain Logic (Full, Quick & Sanctuary Protection)', () => {
   test('TC 33: full rebuild parse, confirmed color/measurements protection lock & selective apply', () => {
