@@ -1129,16 +1129,18 @@ function handleUploadImage(ss, payload) {
 
     const folder = DriveApp.getFolderById(folderId);
 
-    // 同名の既存ファイルがあれば重複防止のため古いファイルをゴミ箱へ移動
-    const existingFiles = folder.getFilesByName(fileName);
-    while (existingFiles.hasNext()) {
-      const oldFile = existingFiles.next();
+    // 同一アイテムIDの既存ファイル（.jpg / .jpeg / .png / .webp、大文字小文字不問）があれば重複・孤立防止のため全てゴミ箱へ移動
+    const existingMap = collectMatchingImageFiles(folder, [itemId]);
+    const existingFiles = existingMap[itemId] || [];
+    for (let i = 0; i < existingFiles.length; i++) {
+      const oldFile = existingFiles[i];
+      const oldFileName = (typeof oldFile.getName === 'function' ? oldFile.getName() : '') || fileName;
       try {
         oldFile.setTrashed(true);
       } catch (e) {
         return createJsonResponse({
           ok: false,
-          error: '既存ファイル(' + fileName + ')のゴミ箱退避に失敗しました: ' + e.toString()
+          error: '既存ファイル(' + oldFileName + ')のゴミ箱退避に失敗しました: ' + e.toString()
         });
       }
     }
@@ -1155,6 +1157,56 @@ function handleUploadImage(ss, payload) {
   } catch (err) {
     return createJsonResponse({ ok: false, error: '画像アップロード保存エラー: ' + err.toString() });
   }
+}
+
+/**
+ * フォルダ内の画像ファイルから指定アイテムID群に一致するファイルを収集する
+ * scanImageFolder (SUPPORTED_IMAGE_REGEX: ^([A-Za-z0-9_-]+)\.(jpe?g|png|webp)$/i) と同じルールを適用し、
+ * .jpg 以外の既存画像（S1.png, s1.JPG, S1.webp 等）も退避・削除対象に含める。
+ */
+function collectMatchingImageFiles(folder, targetItemIds) {
+  const result = {};
+  const targetSet = {};
+  for (let i = 0; i < targetItemIds.length; i++) {
+    const id = targetItemIds[i];
+    if (id) {
+      targetSet[id] = true;
+      if (!result[id]) result[id] = [];
+    }
+  }
+
+  if (typeof folder.getFiles === 'function') {
+    const files = folder.getFiles();
+    while (files.hasNext()) {
+      const f = files.next();
+      if (typeof f.isTrashed === 'function' && f.isTrashed()) {
+        continue;
+      }
+      const fileName = (typeof f.getName === 'function' ? f.getName() : '') || '';
+      const match = fileName.match(SUPPORTED_IMAGE_REGEX);
+      if (match) {
+        const matchedId = match[1].toUpperCase();
+        if (targetSet[matchedId]) {
+          result[matchedId].push(f);
+        }
+      }
+    }
+    return result;
+  }
+
+  // getFiles が未実装の軽量モック向けフォールバック
+  if (typeof folder.getFilesByName === 'function') {
+    const keys = Object.keys(targetSet);
+    for (let i = 0; i < keys.length; i++) {
+      const id = keys[i];
+      const files = folder.getFilesByName(id + '.jpg');
+      while (files.hasNext()) {
+        result[id].push(files.next());
+      }
+    }
+  }
+
+  return result;
 }
 
 /**
@@ -1183,26 +1235,31 @@ function handleDeleteImages(ss, payload) {
 
   try {
     const folder = DriveApp.getFolderById(folderId);
-    const deletedItemIds = [];
-    const notFoundItemIds = [];
-
+    const normalizedIds = [];
+    const seenIds = {};
     for (let i = 0; i < rawItemIds.length; i++) {
       const rawId = rawItemIds[i];
       if (!rawId || typeof rawId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(rawId)) {
         continue;
       }
       const itemId = rawId.toUpperCase();
-      const fileName = itemId + '.jpg';
-
-      const files = folder.getFilesByName(fileName);
-      let found = false;
-      while (files.hasNext()) {
-        const file = files.next();
-        file.setTrashed(true);
-        found = true;
+      if (!seenIds[itemId]) {
+        seenIds[itemId] = true;
+        normalizedIds.push(itemId);
       }
+    }
 
-      if (found) {
+    const matchedMap = collectMatchingImageFiles(folder, normalizedIds);
+    const deletedItemIds = [];
+    const notFoundItemIds = [];
+
+    for (let i = 0; i < normalizedIds.length; i++) {
+      const itemId = normalizedIds[i];
+      const files = matchedMap[itemId] || [];
+      if (files.length > 0) {
+        for (let j = 0; j < files.length; j++) {
+          files[j].setTrashed(true);
+        }
         deletedItemIds.push(itemId);
       } else {
         notFoundItemIds.push(itemId);
