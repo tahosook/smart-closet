@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CheckCircle2, Maximize2, X } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
 import { ClosetItem } from '../types/closet';
 import { ItemImage } from './ItemImage';
 import { FullscreenPhotoViewer } from './FullscreenPhotoViewer';
+import { GarmentSelectCard } from './GarmentSelectCard';
 
 export interface OuterwearPickerModalProps {
   isOpen: boolean;
@@ -183,65 +184,17 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                 const isYesterdayWorn = yesterdayWornOuterwearIds.has(outer.id);
 
                 return (
-                  <div
+                  <GarmentSelectCard
                     key={outer.id}
-                    className={`min-h-[44px] flex flex-col text-left p-1.5 rounded-xl border transition-all relative ${
-                      isSelected
-                        ? 'bg-amber-950/60 border-amber-500 ring-2 ring-amber-500/50 shadow-md'
-                        : 'bg-slate-800/80 border-slate-700/60 hover:border-slate-600'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectOuterwear(isSelected ? undefined : outer.id)}
-                      className="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-                      aria-pressed={isSelected}
-                      aria-label={`${outer.id} ${outer.name} を${isSelected ? '解除' : '選択'}`}
-                    />
-                    <div className="aspect-square w-full rounded-lg overflow-hidden bg-slate-950 relative">
-                      <ItemImage
-                        item={outer}
-                        className="w-full h-full pointer-events-none"
-                        imgClassName="object-contain"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setPreviewOuterwearId(outer.id)}
-                        className="absolute bottom-0 right-0 z-20 min-w-[44px] min-h-[44px] flex items-end justify-end p-1 group/zoom focus:outline-none"
-                        title={`${outer.id} ${outer.name} の写真を拡大`}
-                        aria-label={`${outer.id} ${outer.name} の写真を拡大`}
-                      >
-                        <span className="w-6 h-6 rounded-md bg-slate-900/85 border border-slate-600/60 text-slate-300 group-hover/zoom:text-white group-hover/zoom:bg-slate-800 group-focus-visible/zoom:ring-2 group-focus-visible/zoom:ring-amber-400 backdrop-blur-sm flex items-center justify-center shadow transition-colors">
-                          <Maximize2 className="w-3.5 h-3.5" />
-                        </span>
-                      </button>
-                    </div>
-                    <div className="mt-1 px-0.5 space-y-0.5 pointer-events-none">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-[10px] font-bold text-amber-400">{outer.id}</span>
-                        <span className="text-[9px] text-slate-400 truncate max-w-[50px]">
-                          {outer.seasonSleeve.split('・')[0]}
-                        </span>
-                      </div>
-                      <div className="text-[11px] font-semibold text-slate-100 line-clamp-1 leading-tight">
-                        {outer.name}
-                      </div>
-                      {outer.color && (
-                        <div className="text-[9px] text-slate-300 truncate">🎨 {outer.color}</div>
-                      )}
-                      {isYesterdayWorn && (
-                        <div className="inline-block px-1 py-0.5 rounded text-[8px] font-bold bg-rose-950/80 text-rose-300 border border-rose-800/60">
-                          ⚠️ 昨日着用
-                        </div>
-                      )}
-                    </div>
-
-                    {isSelected && (
-                      <div className="absolute top-1 right-1 z-20 bg-amber-500 text-slate-950 p-0.5 rounded-full shadow pointer-events-none">
-                        <Check className="w-3 h-3 stroke-[3]" />
-                      </div>
-                    )}
-                  </div>
+                    item={outer}
+                    isSelected={isSelected}
+                    onSelect={() => onSelectOuterwear(isSelected ? undefined : outer.id)}
+                    onZoom={() => setPreviewOuterwearId(outer.id)}
+                    accentTone="amber"
+                    showColor
+                    isYesterdayWorn={isYesterdayWorn}
+                    selectAriaLabel={`${outer.id} ${outer.name} を${isSelected ? '解除' : '選択'}`}
+                  />
                 );
               })}
             </div>

@@ -55,9 +55,11 @@ const AppShell: React.FC = () => {
           <div className="flex items-center gap-2">
             {/* Cloud Sync Status Button (min 44x44px tap target) */}
             <button
+              type="button"
               onClick={() => setIsGasModalOpen(true)}
               className="min-w-[44px] min-h-[44px] p-2.5 text-slate-300 hover:text-white rounded-xl bg-slate-800/80 hover:bg-slate-700 transition-colors border border-slate-700/60 relative flex items-center justify-center"
               title="クラウド同期・スプレッドシート設定"
+              aria-label="クラウド同期・スプレッドシート設定"
             >
               {syncStatus === 'syncing' ? (
                 <RefreshCw className="w-4 h-4 text-blue-400 animate-spin" />
@@ -78,9 +80,11 @@ const AppShell: React.FC = () => {
 
             {/* Wear History Button (min 44x44px tap target) */}
             <button
+              type="button"
               onClick={() => setIsHistoryOpen(true)}
               className="min-w-[44px] min-h-[44px] p-2.5 text-slate-300 hover:text-white rounded-xl bg-slate-800/80 hover:bg-slate-700 transition-colors border border-slate-700/60 flex items-center justify-center"
               title="着用履歴"
+              aria-label="着用履歴"
             >
               <History className="w-4 h-4" />
             </button>
@@ -103,11 +107,13 @@ const AppShell: React.FC = () => {
       <GasSyncModal isOpen={isGasModalOpen} onClose={() => setIsGasModalOpen(false)} />
 
       {/* Fixed Bottom Navigation (Pixel 9a Thumb Friendly) */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur-lg border-t border-slate-800/80 pb-safe">
+      <nav aria-label="メインナビゲーション" className="fixed bottom-0 left-0 right-0 z-40 bg-slate-900/95 backdrop-blur-lg border-t border-slate-800/80 pb-safe">
         <div className="max-w-2xl lg:max-w-6xl mx-auto grid grid-cols-4 px-2 py-1.5">
           {/* Tab 1: 朝モード */}
           <button
+            type="button"
             onClick={() => setActiveTab('today')}
+            aria-current={activeTab === 'today' ? 'page' : undefined}
             className={`flex flex-col items-center justify-center min-h-[44px] min-w-[44px] py-1.5 rounded-xl transition-all ${
               activeTab === 'today'
                 ? 'text-blue-400 font-bold bg-blue-950/50'
@@ -120,7 +126,9 @@ const AppShell: React.FC = () => {
 
           {/* Tab 2: 追加・相談 */}
           <button
+            type="button"
             onClick={() => setActiveTab('ai')}
+            aria-current={activeTab === 'ai' ? 'page' : undefined}
             className={`flex flex-col items-center justify-center min-h-[44px] min-w-[44px] py-1.5 rounded-xl transition-all ${
               activeTab === 'ai'
                 ? 'text-blue-400 font-bold bg-blue-950/50'
@@ -133,7 +141,9 @@ const AppShell: React.FC = () => {
 
           {/* Tab 3: 相性 */}
           <button
+            type="button"
             onClick={() => setActiveTab('matrix')}
+            aria-current={activeTab === 'matrix' ? 'page' : undefined}
             className={`flex flex-col items-center justify-center min-h-[44px] min-w-[44px] py-1.5 rounded-xl transition-all ${
               activeTab === 'matrix'
                 ? 'text-blue-400 font-bold bg-blue-950/50'
@@ -146,7 +156,9 @@ const AppShell: React.FC = () => {
 
           {/* Tab 4: 管理 */}
           <button
+            type="button"
             onClick={() => setActiveTab('manage')}
+            aria-current={activeTab === 'manage' ? 'page' : undefined}
             className={`flex flex-col items-center justify-center min-h-[44px] min-w-[44px] py-1.5 rounded-xl transition-all ${
               activeTab === 'manage'
                 ? 'text-blue-400 font-bold bg-blue-950/50'
