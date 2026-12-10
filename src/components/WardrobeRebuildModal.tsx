@@ -79,6 +79,20 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
   const [parseError, setParseError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const contentScrollRef = useRef<HTMLDivElement>(null);
+  const contactSheetGenRef = useRef(0);
+
+  const invalidateAndClearContactSheets = useCallback(() => {
+    contactSheetGenRef.current++;
+    setContactSheets([]);
+    setIsGeneratingSheets(false);
+    setContactSheetError(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      contactSheetGenRef.current++;
+    };
+  }, []);
 
   // ----------------------------------------------------
   // Step 3: 差分比較＆選択適用ステート
@@ -116,8 +130,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
       setMergeSuccessMessage(null);
       setMergeError(null);
       setDuplicateGroups([]);
-      setContactSheets([]);
-      setContactSheetError(null);
+      invalidateAndClearContactSheets();
       setRebuildSuccessMessage(null);
       setApplyError(null);
       setParseError(null);
@@ -194,8 +207,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
     setParseError(null);
     setMergeSuccessMessage(null);
     setMergeError(null);
-    setContactSheets([]);
-    setContactSheetError(null);
+    invalidateAndClearContactSheets();
     setApplyError(null);
     setRebuildSuccessMessage(null);
     setRebuildDiffs([]);
@@ -258,9 +270,9 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
         setMergeSuccessMessage(
           `重複の統合が完了しました（${res.mergedCount}組を統合、${res.removedItemIds.length}着を整理）。`
         );
-        // 重複グループリストと旧コンタクトシート（削除済みIDを含むため）をクリア
+        // 重複グループリストと旧コンタクトシート（削除済みIDを含むため）をクリアし、進行中生成を無効化
         setDuplicateGroups([]);
-        setContactSheets([]);
+        invalidateAndClearContactSheets();
       } else {
         setMergeError(`重複統合に失敗しました: ${res.error || '不明なエラー'}`);
       }
@@ -275,21 +287,27 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
   // Step 2: コンタクトシート生成とプロンプトコピー
   // ----------------------------------------------------
   const handleGenerateContactSheets = async () => {
+    const generationId = ++contactSheetGenRef.current;
     setIsGeneratingSheets(true);
     setContactSheetError(null);
     try {
       const blobsMap = new Map<string, Blob>();
       for (const item of closetData.items) {
+        if (contactSheetGenRef.current !== generationId) return;
         const b = await getImageBlob(item.id);
         if (b) blobsMap.set(item.id, b);
       }
 
       const sheets = await generateRebuildContactSheets(closetData.items, blobsMap, 12);
+      if (contactSheetGenRef.current !== generationId) return;
       setContactSheets(sheets);
     } catch (err) {
+      if (contactSheetGenRef.current !== generationId) return;
       setContactSheetError(`コンタクトシートの生成に失敗しました: ${(err as Error).message}`);
     } finally {
-      setIsGeneratingSheets(false);
+      if (contactSheetGenRef.current === generationId) {
+        setIsGeneratingSheets(false);
+      }
     }
   };
 
