@@ -115,6 +115,8 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
       setActiveStep(1);
       setMergeSuccessMessage(null);
       setMergeError(null);
+      setDuplicateGroups([]);
+      setContactSheets([]);
       setContactSheetError(null);
       setRebuildSuccessMessage(null);
       setApplyError(null);
@@ -190,7 +192,9 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
     setRebuildMode(newMode);
     setActiveStep(1);
     setParseError(null);
+    setMergeSuccessMessage(null);
     setMergeError(null);
+    setContactSheets([]);
     setContactSheetError(null);
     setApplyError(null);
     setRebuildSuccessMessage(null);
@@ -254,8 +258,9 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
         setMergeSuccessMessage(
           `重複の統合が完了しました（${res.mergedCount}組を統合、${res.removedItemIds.length}着を整理）。`
         );
-        // 重複グループリストをクリア
+        // 重複グループリストと旧コンタクトシート（削除済みIDを含むため）をクリア
         setDuplicateGroups([]);
+        setContactSheets([]);
       } else {
         setMergeError(`重複統合に失敗しました: ${res.error || '不明なエラー'}`);
       }
@@ -557,10 +562,11 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveStep(2)}
+                disabled={isMerging}
                 className={`flex-1 py-3 px-2 sm:px-4 text-center border-b-2 transition-colors min-h-[44px] flex items-center justify-center gap-1.5 ${
                   activeStep === 2
                     ? 'border-indigo-400 text-indigo-300 bg-slate-900 font-bold'
-                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                    : 'border-transparent text-slate-400 hover:text-slate-200 disabled:opacity-50'
                 }`}
               >
                 <span className="w-5 h-5 rounded-full bg-slate-800 border border-slate-700 text-slate-200 flex items-center justify-center text-xs font-bold">
@@ -571,7 +577,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveStep(3)}
-                disabled={rebuildDiffs.length === 0}
+                disabled={isMerging || rebuildDiffs.length === 0}
                 className={`flex-1 py-3 px-2 sm:px-4 text-center border-b-2 transition-colors min-h-[44px] flex items-center justify-center gap-1.5 ${
                   activeStep === 3
                     ? 'border-indigo-400 text-indigo-300 bg-slate-900 font-bold'

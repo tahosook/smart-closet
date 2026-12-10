@@ -93,6 +93,9 @@ export const AiSyncView: React.FC = () => {
   }>({ type: 'idle', text: '' });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [promptResetSignal, setPromptResetSignal] = useState(0);
+  const skipNextJsonParseRef = useRef<{ json: string; items: ClosetItem[] } | null>(null);
+
   // Step 3: Parsed draft item for confirmation & inline fine-tuning (Single mode)
   const [draftEditItem, setDraftEditItem] = useState<Partial<ClosetItem> | null>(null);
   const [draftCropBox, setDraftCropBox] = useState<GarmentCropBox | null>(null);
@@ -351,8 +354,35 @@ export const AiSyncView: React.FC = () => {
     }
   };
 
-  // JSON入力のリアルタイム解析
+  const singleEffectiveCropBox = useMemo<GarmentCropBox | null>(() => {
+    if (!applySmartCrop || !draftCropBox) return null;
+    return normalizeCropBox(draftCropBox) ?? null;
+  }, [applySmartCrop, draftCropBox]);
+
+  const singleCropSpecKey = singleEffectiveCropBox
+    ? `${singleEffectiveCropBox.ymin},${singleEffectiveCropBox.xmin},${singleEffectiveCropBox.ymax},${singleEffectiveCropBox.xmax}`
+    : 'full';
+
+  const batchCropSpecsKey = useMemo(() => {
+    if (!draftBatchGarments || draftBatchGarments.length === 0) return '';
+    return draftBatchGarments
+      .map((draft, idx) => {
+        const shouldCrop = batchSmartCropFlags[idx] !== false;
+        const norm = shouldCrop ? normalizeCropBox(draft.cropBox) : undefined;
+        return norm ? `${norm.ymin},${norm.xmin},${norm.ymax},${norm.xmax}` : 'full';
+      })
+      .join('|');
+  }, [draftBatchGarments, batchSmartCropFlags]);
+
+  // JSON入力のリアルタイム解析（確認パネルからのインライン編集起因時は設定・警告を上書きしない）
   useEffect(() => {
+    const skipTarget = skipNextJsonParseRef.current;
+    if (skipTarget && skipTarget.json === jsonInput && skipTarget.items === mergedClosetData.items) {
+      skipNextJsonParseRef.current = null;
+      return;
+    }
+    skipNextJsonParseRef.current = null;
+
     const parseRes = parseSyncInputJson(jsonInput, mergedClosetData.items);
     if (parseRes.kind === 'single' && parseRes.item) {
       setDraftEditItem(parseRes.item);
@@ -384,7 +414,7 @@ export const AiSyncView: React.FC = () => {
     }
   }, [jsonInput, mergedClosetData.items]);
 
-  // 3:4 プレビュー生成（単一）
+  // 3:4 プレビュー生成（単一：座標または切り抜きON/OFFが変化したときのみ再生成）
   useEffect(() => {
     let isMounted = true;
     if (!previewDataUrl || typeof document === 'undefined') {
@@ -392,10 +422,13 @@ export const AiSyncView: React.FC = () => {
       return;
     }
 
-    const effectiveCropBox =
-      applySmartCrop && draftCropBox && normalizeCropBox(draftCropBox) ? draftCropBox : null;
+    let cropBox: GarmentCropBox | null = null;
+    if (singleCropSpecKey !== 'full') {
+      const [ymin, xmin, ymax, xmax] = singleCropSpecKey.split(',').map(Number);
+      cropBox = { ymin, xmin, ymax, xmax };
+    }
 
-    cropAndNormalizeGarmentImage(previewDataUrl, effectiveCropBox, 0.06, 0.85)
+    cropAndNormalizeGarmentImage(previewDataUrl, cropBox, 0.06, 0.85)
       .then((res) => {
         if (isMounted) setNormalizedPreviewUrl(res.dataUrl);
       })
@@ -407,26 +440,24 @@ export const AiSyncView: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [previewDataUrl, draftCropBox, applySmartCrop]);
+  }, [previewDataUrl, singleCropSpecKey]);
 
-  // 3:4 プレビュー生成（まとめ撮り）
+  // 3:4 プレビュー生成（まとめ撮り：座標配列または各着切り抜きON/OFFが変化したときのみ再生成）
   useEffect(() => {
     let isMounted = true;
-    if (
-      !previewDataUrl ||
-      !draftBatchGarments ||
-      draftBatchGarments.length === 0 ||
-      typeof document === 'undefined'
-    ) {
+    if (!previewDataUrl || !batchCropSpecsKey || typeof document === 'undefined') {
       setBatchNormalizedPreviews([]);
       return;
     }
 
+    const specs = batchCropSpecsKey.split('|');
     Promise.all(
-      draftBatchGarments.map(async (draft, idx) => {
-        const shouldCrop = batchSmartCropFlags[idx] !== false;
-        const cropBox =
-          shouldCrop && draft.cropBox && normalizeCropBox(draft.cropBox) ? draft.cropBox : null;
+      specs.map(async (spec, idx) => {
+        let cropBox: GarmentCropBox | null = null;
+        if (spec !== 'full') {
+          const [ymin, xmin, ymax, xmax] = spec.split(',').map(Number);
+          cropBox = { ymin, xmin, ymax, xmax };
+        }
         try {
           const res = await cropAndNormalizeGarmentImage(previewDataUrl, cropBox, 0.06, 0.85);
           return res.dataUrl;
@@ -442,14 +473,19 @@ export const AiSyncView: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [previewDataUrl, draftBatchGarments, batchSmartCropFlags]);
+  }, [previewDataUrl, batchCropSpecsKey]);
+
+  const setJsonInputFromInlineDraft = (nextJson: string) => {
+    skipNextJsonParseRef.current = { json: nextJson, items: mergedClosetData.items };
+    setJsonInput(nextJson);
+  };
 
   const handleSwitchCategory = (targetCategory: Category) => {
     if (!draftEditItem || draftEditItem.category === targetCategory) return;
     const switched = switchDraftItemCategory(draftEditItem, targetCategory, mergedClosetData.items);
     setDraftEditItem(switched);
     setIsCategorySwitched(true);
-    setJsonInput(JSON.stringify(switched, null, 2));
+    setJsonInputFromInlineDraft(JSON.stringify(switched, null, 2));
   };
 
   const handleUpdateDraftField = <K extends keyof BatchGarmentDraftItem>(
@@ -459,7 +495,7 @@ export const AiSyncView: React.FC = () => {
     if (!draftEditItem) return;
     const updated = { ...draftEditItem, [field]: value };
     setDraftEditItem(updated);
-    setJsonInput(JSON.stringify(updated, null, 2));
+    setJsonInputFromInlineDraft(JSON.stringify(updated, null, 2));
   };
 
   const handleUpdateMeasurement = (key: keyof GarmentMeasurements, rawVal: string) => {
@@ -469,11 +505,16 @@ export const AiSyncView: React.FC = () => {
 
   const handleSwitchBatchItemCategory = (idx: number, targetCategory: Category) => {
     if (!draftBatchGarments || draftBatchGarments[idx]?.category === targetCategory) return;
-    const switched = switchDraftItemCategory(draftBatchGarments[idx], targetCategory, mergedClosetData.items);
+    // まとめ撮りドラフトには固定 ID / imageUrl を持たせず、部分失敗時の既存 ID 衝突を防止する
+    const {
+      id: _unusedId,
+      imageUrl: _unusedImageUrl,
+      ...switchedWithoutIds
+    } = switchDraftItemCategory(draftBatchGarments[idx], targetCategory, mergedClosetData.items);
     const nextList = [...draftBatchGarments];
-    nextList[idx] = switched as BatchGarmentDraftItem;
+    nextList[idx] = switchedWithoutIds as BatchGarmentDraftItem;
     setDraftBatchGarments(nextList);
-    setJsonInput(JSON.stringify({ garments: nextList }, null, 2));
+    setJsonInputFromInlineDraft(JSON.stringify({ garments: nextList }, null, 2));
   };
 
   const handleUpdateBatchItemField = <K extends keyof BatchGarmentDraftItem>(
@@ -485,7 +526,7 @@ export const AiSyncView: React.FC = () => {
     const nextList = [...draftBatchGarments];
     nextList[idx] = { ...nextList[idx], [field]: value };
     setDraftBatchGarments(nextList);
-    setJsonInput(JSON.stringify({ garments: nextList }, null, 2));
+    setJsonInputFromInlineDraft(JSON.stringify({ garments: nextList }, null, 2));
   };
 
   const handleUpdateBatchMeasurement = (
@@ -655,6 +696,7 @@ export const AiSyncView: React.FC = () => {
         setDraftEditItem(null);
         setDraftCropBox(null);
         setOptionalNote('');
+        setPromptResetSignal((prev) => prev + 1);
         setIsCategorySwitched(false);
         if (!shouldPreservePhoto) {
           setNormalizedPreviewUrl(null);
@@ -810,6 +852,7 @@ export const AiSyncView: React.FC = () => {
         setBatchIncludedFlags([]);
         setBatchSmartCropFlags([]);
         setOptionalNote('');
+        setPromptResetSignal((prev) => prev + 1);
 
         const unconfirmedCount = appliedResults.filter((r) => r.unconfirmedColorHint || r.warning).length;
         const colorNoteMsg =
@@ -889,6 +932,7 @@ export const AiSyncView: React.FC = () => {
         nextPantsId={nextPantsId}
         optionalNote={optionalNote}
         onChangeOptionalNote={setOptionalNote}
+        resetSignal={promptResetSignal}
       />
 
       {/* Step 3: Apply JSON & Confirmation Panels */}
