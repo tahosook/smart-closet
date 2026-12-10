@@ -1,28 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import {
-  Copy,
-  Check,
-  Sparkles,
-  Camera,
-  FileCode,
-  ArrowRight,
-  AlertCircle,
-  CheckCircle2,
-  FileText,
-  ShieldCheck,
-  RefreshCw,
-  X,
-  ChevronDown,
-  ChevronUp,
-  Sliders,
-  Palette,
-  Crop,
-  Ruler,
-  UploadCloud,
-  ShoppingBag,
-} from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { useClosetStore } from '../hooks/useClosetStore';
-import {
+import type {
   Category,
   ClosetItem,
   GarmentMeasurements,
@@ -31,14 +10,12 @@ import {
   FailedDriveUploadItem,
 } from '../types/closet';
 import {
-  GARMENT_COLOR_PALETTE,
   isValidGarmentColor,
   normalizeCropBox,
   validateGarmentMeasurements,
 } from '../utils/garmentColors';
 import { parseSyncInputJson } from '../utils/closetValidation';
 import {
-  MAX_BATCH_GARMENTS,
   getNextSequentialId,
   switchDraftItemCategory,
   assignSequentialIdsForBatch,
@@ -50,12 +27,6 @@ import {
   processDriveRetryUploads,
   mergeFailedDriveUploads,
 } from '../utils/driveRetry';
-import { copyTextToClipboard, type CopyFeedbackStatus } from '../utils/clipboard';
-import {
-  buildSingleRegistrationPrompt,
-  buildBatchRegistrationPrompt,
-  buildShoppingConsultationPrompt,
-} from '../utils/prompts';
 import {
   saveDraftImage,
   getDraftImage,
@@ -71,35 +42,12 @@ import {
   cropAndNormalizeGarmentImage,
   uploadImageToGas,
 } from '../utils/imageProcessor';
-import { getColorForPalette } from './ItemImage';
-
-const SHIRT_SLEEVE_PRESETS = [
-  '長袖・通年',
-  '春夏秋・七分袖',
-  '春夏・半袖',
-  '秋冬・長袖',
-];
-
-const PANTS_SLEEVE_PRESETS = [
-  '通年',
-  '春夏秋',
-  '春夏',
-  '秋冬',
-];
-
-const SHIRT_MEASUREMENT_FIELDS: { key: keyof GarmentMeasurements; label: string; desc: string }[] = [
-  { key: 'bodyLength', label: '着丈', desc: '衿リブ下〜裾' },
-  { key: 'chestWidth', label: '身幅', desc: '両脇下の直線距離' },
-  { key: 'shoulderWidth', label: '肩幅', desc: '両肩先の直線距離' },
-  { key: 'sleeveLength', label: '袖丈', desc: '肩先〜袖口' },
-];
-
-const PANTS_MEASUREMENT_FIELDS: { key: keyof GarmentMeasurements; label: string; desc: string }[] = [
-  { key: 'waist', label: 'ウエスト', desc: '内周目安' },
-  { key: 'inseam', label: '股下', desc: '股の十字縫目〜裾' },
-  { key: 'totalLength', label: '総丈', desc: 'ウエスト上端〜裾' },
-  { key: 'hemWidth', label: '裾幅', desc: '裾の直線距離' },
-];
+import { PhotoDraftSection } from './PhotoDraftSection';
+import { PromptGenerationSection } from './PromptGenerationSection';
+import { updateMeasurementValue } from './GarmentDraftEditor';
+import { type EvaluatedBatchDraftEntry } from './BatchGarmentConfirmationPanel';
+import { JsonApplySection } from './JsonApplySection';
+import { ShoppingConsultationSection } from './ShoppingConsultationSection';
 
 export const AiSyncView: React.FC = () => {
   const {
@@ -124,43 +72,12 @@ export const AiSyncView: React.FC = () => {
 
   // Registration Mode ('single' or 'batch')
   const [registrationMode, setRegistrationMode] = useState<'single' | 'batch'>('single');
-
-  const [copiedPromptStatus, setCopiedPromptStatus] = useState<CopyFeedbackStatus>('idle');
-  const [copiedConsultPromptStatus, setCopiedConsultPromptStatus] = useState<CopyFeedbackStatus>('idle');
-
-  const promptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const consultPromptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const triggerCopyFeedback = (
-    setter: React.Dispatch<React.SetStateAction<CopyFeedbackStatus>>,
-    timerRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>,
-    isSuccess: boolean
-  ) => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-    }
-    setter(isSuccess ? 'success' : 'error');
-    timerRef.current = setTimeout(() => {
-      setter('idle');
-      timerRef.current = null;
-    }, 3000);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (promptTimerRef.current) clearTimeout(promptTimerRef.current);
-      if (consultPromptTimerRef.current) clearTimeout(consultPromptTimerRef.current);
-    };
-  }, []);
-
   const [jsonInput, setJsonInput] = useState('');
   const [importStatus, setImportStatus] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
-
-  // 買い足し相談用の任意メモ
-  const [consultationMemo, setConsultationMemo] = useState('');
+  const [optionalNote, setOptionalNote] = useState('');
 
   // Photo state (Dedicated draft 1 slot)
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
@@ -172,14 +89,6 @@ export const AiSyncView: React.FC = () => {
     text: string;
   }>({ type: 'idle', text: '' });
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Step 2: 1-line optional memo & optional manual override
-  const [optionalNote, setOptionalNote] = useState('');
-  const [isManualOverrideOpen, setIsManualOverrideOpen] = useState(false);
-  const [manualCategory, setManualCategory] = useState<'auto' | Category>('auto');
-  const [manualIsOuterwear, setManualIsOuterwear] = useState<'auto' | 'single' | 'outerwear'>('auto');
-  const [manualItemName, setManualItemName] = useState('');
-  const [manualSleeve, setManualSleeve] = useState('');
 
   // Step 3: Parsed draft item for confirmation & inline fine-tuning (Single mode)
   const [draftEditItem, setDraftEditItem] = useState<Partial<ClosetItem> | null>(null);
@@ -196,32 +105,78 @@ export const AiSyncView: React.FC = () => {
   const [batchNormalizedPreviews, setBatchNormalizedPreviews] = useState<(string | null)[]>([]);
   const [isApplyingBatch, setIsApplyingBatch] = useState(false);
 
-  // 修正1: Drive アップロード失敗時の画像再試行管理（localStorage永続化連携）
+  // Drive アップロード失敗時の画像再試行管理（localStorage永続化連携）
   const [failedDriveUploads, setFailedDriveUploads] = useState<FailedDriveUploadItem[]>([]);
   const [isRetryingDriveUploads, setIsRetryingDriveUploads] = useState(false);
-
-  // 修正4: JSON パース警告（既存ID重複、ID付き配列等）
   const [jsonParseWarning, setJsonParseWarning] = useState<string | null>(null);
 
-  // Suggest next sequential IDs using getNextSequentialId
   const nextShirtId = getNextSequentialId(mergedClosetData.items, 'shirt');
   const nextPantsId = getNextSequentialId(mergedClosetData.items, 'pants');
+  const activeItems = useMemo(
+    () => mergedClosetData.items.filter((item) => !item.archived),
+    [mergedClosetData.items]
+  );
 
-  const activeItems = mergedClosetData.items.filter((item) => !item.archived);
+  // Step 3 まとめ撮り確認パネル用の連番ID割り当て＆リアルタイム検証結果を useMemo 化
+  const batchEvaluatedEntries = useMemo<EvaluatedBatchDraftEntry[]>(() => {
+    if (!draftBatchGarments || draftBatchGarments.length === 0) return [];
+    const assignedBatch = assignSequentialIdsForBatch(
+      mergedClosetData.items,
+      draftBatchGarments,
+      batchIncludedFlags
+    );
+    return draftBatchGarments.map((draft, idx) => {
+      const isIncluded = batchIncludedFlags[idx] !== false;
+      const assignedId = isIncluded ? assignedBatch[idx]?.id : undefined;
+      const category = draft.category;
+      const candidateId = assignedId || (category === 'pants' ? 'P999' : 'S999');
+      const tempCandidate: Record<string, unknown> = {
+        id: candidateId,
+        category: category === 'pants' ? 'pants' : 'shirt',
+        name: draft.name || '無名',
+        color: draft.color,
+        imageUrl: `/images/${candidateId}.jpg`,
+        seasonSleeve: draft.seasonSleeve || '通年',
+        dressScore: draft.dressScore ?? 3.5,
+        comfortScore: draft.comfortScore ?? 3.5,
+        isOuterwear: draft.isOuterwear,
+        measurements: draft.measurements,
+        officeRecommendIds: draft.officeRecommendIds || [],
+        remoteRecommendIds: draft.remoteRecommendIds || [],
+        ngIds: draft.ngIds || [],
+        ngReason: draft.ngReason || 'なし',
+        notes: draft.notes || '',
+      };
+      const validation =
+        category === 'shirt' || category === 'pants'
+          ? validateSingleClosetItem(tempCandidate, mergedClosetData)
+          : { valid: false, error: '種別（category）が未設定です。' };
 
-  // マウント時に専用下書き枠から復元（Geminiアプリ往復でのタブ再読み込み耐性）
+      return {
+        draft,
+        assignedId,
+        isIncluded,
+        isColorValid: isValidGarmentColor(draft.color),
+        validation,
+      };
+    });
+  }, [mergedClosetData, draftBatchGarments, batchIncludedFlags]);
+
+  const batchIncludedCount = useMemo(
+    () => batchIncludedFlags.filter(Boolean).length,
+    [batchIncludedFlags]
+  );
+
+  // マウント時に専用下書き枠と未完了アップロードキューを復元
   useEffect(() => {
     let isMounted = true;
     getDraftImage().then((draft) => {
-      if (!isMounted) return;
-      if (draft) {
-        setCurrentBlob(draft.blob);
-        setPreviewDataUrl(draft.dataUrl);
-        setIsDraftRestored(true);
-      }
+      if (!isMounted || !draft) return;
+      setCurrentBlob(draft.blob);
+      setPreviewDataUrl(draft.dataUrl);
+      setIsDraftRestored(true);
     });
 
-    // 修正1: ページ再読み込み時にもDriveアップロード未完了リストをlocalStorageから復元
     if (typeof window !== 'undefined' && window.localStorage) {
       const restored = loadFailedDriveUploadsFromStorage(window.localStorage);
       if (restored.length > 0) {
@@ -234,7 +189,19 @@ export const AiSyncView: React.FC = () => {
     };
   }, []);
 
-  // 修正3: 登録モード切替（通常／まとめ撮り）ハンドラー（解像度保証のため写真クリアを促す）
+  const handleClearPhoto = async () => {
+    await clearDraftImage();
+    setCurrentBlob(null);
+    setPreviewDataUrl(null);
+    setNormalizedPreviewUrl(null);
+    setBatchNormalizedPreviews([]);
+    setIsDraftRestored(false);
+    setImageUploadStatus({ type: 'idle', text: '' });
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
   const handleModeSwitch = async (targetMode: 'single' | 'batch') => {
     if (targetMode === registrationMode) return;
     if (previewDataUrl || currentBlob) {
@@ -254,7 +221,6 @@ export const AiSyncView: React.FC = () => {
     setRegistrationMode(targetMode);
   };
 
-  // 写真ファイル選択ハンドラー（クライアント圧縮 + 専用下書き枠へ1枠自動保存）
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -263,21 +229,17 @@ export const AiSyncView: React.FC = () => {
     setImageUploadStatus({ type: 'idle', text: '' });
 
     try {
-      // 1. クライアント側で JPEG にリサイズ＆正規化 (まとめ撮りモードは長辺2000px、通常時は1200px, quality 0.85)
       const maxDimension = registrationMode === 'batch' ? 2000 : 1200;
       const { blob, dataUrl } = await processGarmentImage(file, maxDimension, 0.85);
       setCurrentBlob(blob);
       setPreviewDataUrl(dataUrl);
       setIsDraftRestored(false);
-
-      // 2. 専用下書き枠に1枠のみ上書き保存
       await saveDraftImage(blob, dataUrl);
     } catch (err: unknown) {
       console.error('Image processing failed:', err);
-      const errMsg = err instanceof Error ? err.message : '写真の処理に失敗しました。';
       setImageUploadStatus({
         type: 'error',
-        text: errMsg,
+        text: err instanceof Error ? err.message : '写真の処理に失敗しました。',
       });
     } finally {
       setIsProcessingImage(false);
@@ -287,21 +249,6 @@ export const AiSyncView: React.FC = () => {
     }
   };
 
-  // 下書き写真の明示的な取り消し・消去
-  const handleClearPhoto = async () => {
-    await clearDraftImage();
-    setCurrentBlob(null);
-    setPreviewDataUrl(null);
-    setNormalizedPreviewUrl(null);
-    setBatchNormalizedPreviews([]);
-    setIsDraftRestored(false);
-    setImageUploadStatus({ type: 'idle', text: '' });
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
-  // 修正1: Google ドライブへの画像アップロード・端末本保存を再試行するハンドラー（二重登録防止・IndexedDB本保存完了後にDrive送信）
   const handleRetryDriveUploads = async () => {
     const hasLocalSavePending = failedDriveUploads.some((item) => item.needsLocalSave === true);
     if (failedDriveUploads.length === 0 || (!gasConfig.webAppUrl && !hasLocalSavePending)) return;
@@ -309,7 +256,7 @@ export const AiSyncView: React.FC = () => {
     setImageUploadStatus({
       type: 'uploading',
       text: hasLocalSavePending
-        ? `未完了画像（${failedDriveUploads.length}着）の端末本保存・ドライブ送信を再試行中...`
+        ? `未完了画像（${failedDriveUploads.length}着）の端末内本保存・ドライブ送信を再試行中...`
         : `Google ドライブへ未完了画像（${failedDriveUploads.length}着）を再アップロード中...`,
     });
 
@@ -333,12 +280,8 @@ export const AiSyncView: React.FC = () => {
           hasDriveConfig,
           saveImageBlobFn: saveImageBlob,
           recoverLocalImageFn: async (item) => {
-            // 共有下書き（CURRENT_DRAFT / currentBlob / previewDataUrl）は他アイテムの写真で
-            // 上書きされている可能性があるため一切参照せず、アイテム固有の退避領域のみを参照する
             const staged = await getPendingRetryImage(item.pendingImageKey || item.itemId);
-            if (!staged?.blob || !staged?.dataUrl) {
-              return null;
-            }
+            if (!staged?.blob || !staged?.dataUrl) return null;
             return { blob: staged.blob, dataUrl: staged.dataUrl };
           },
           cleanupRecoveredImageFn: async (item) => {
@@ -387,8 +330,8 @@ export const AiSyncView: React.FC = () => {
           errorNotes.length > 0
             ? `（${errorNotes.join(' / ')}）`
             : hasPendingLocalSaveInFailed
-              ? '（端末内 IndexedDB への本保存が完了していません。下書き写真から再度お試しください）'
-              : '（端末内 IndexedDB には保存済みです）';
+            ? '（端末内 IndexedDB への本保存が完了していません。下書き写真から再度お試しください）'
+            : '（端末内 IndexedDB には保存済みです）';
         setImageUploadStatus({
           type: 'error',
           text: `画像再試行: ${result.succeededItemIds.length}着成功 / ${stillFailed.length}着失敗${detailMsg}`,
@@ -405,7 +348,7 @@ export const AiSyncView: React.FC = () => {
     }
   };
 
-  // リアルタイムに JSON テキストを監視し、有効な単一アイテム、またはまとめ撮り服なら同期
+  // JSON入力のリアルタイム解析
   useEffect(() => {
     const parseRes = parseSyncInputJson(jsonInput, mergedClosetData.items);
     if (parseRes.kind === 'single' && parseRes.item) {
@@ -419,14 +362,12 @@ export const AiSyncView: React.FC = () => {
       setJsonParseWarning(null);
     } else if (parseRes.kind === 'batch_garments' && parseRes.batchGarments) {
       setDraftBatchGarments(parseRes.batchGarments);
-      setBatchIncludedFlags((prev) => {
-        if (prev.length === parseRes.batchGarments!.length) return prev;
-        return parseRes.batchGarments!.map(() => true);
-      });
-      setBatchSmartCropFlags((prev) => {
-        if (prev.length === parseRes.batchGarments!.length) return prev;
-        return parseRes.batchGarments!.map(() => true);
-      });
+      setBatchIncludedFlags((prev) =>
+        prev.length === parseRes.batchGarments!.length ? prev : parseRes.batchGarments!.map(() => true)
+      );
+      setBatchSmartCropFlags((prev) =>
+        prev.length === parseRes.batchGarments!.length ? prev : parseRes.batchGarments!.map(() => true)
+      );
       setDraftEditItem(null);
       setDraftCropBox(null);
       setIsCategorySwitched(false);
@@ -440,7 +381,7 @@ export const AiSyncView: React.FC = () => {
     }
   }, [jsonInput, mergedClosetData.items]);
 
-  // 下書き写真と切り抜き設定の変更に応じて、リアルタイムに3:4正規化プレビューを生成（単一アイテム用）
+  // 3:4 プレビュー生成（単一）
   useEffect(() => {
     let isMounted = true;
     if (!previewDataUrl || typeof document === 'undefined') {
@@ -453,15 +394,11 @@ export const AiSyncView: React.FC = () => {
 
     cropAndNormalizeGarmentImage(previewDataUrl, effectiveCropBox, 0.06, 0.85)
       .then((res) => {
-        if (isMounted) {
-          setNormalizedPreviewUrl(res.dataUrl);
-        }
+        if (isMounted) setNormalizedPreviewUrl(res.dataUrl);
       })
       .catch((err) => {
         console.warn('Failed to generate 3:4 preview:', err);
-        if (isMounted) {
-          setNormalizedPreviewUrl(null);
-        }
+        if (isMounted) setNormalizedPreviewUrl(null);
       });
 
     return () => {
@@ -469,7 +406,7 @@ export const AiSyncView: React.FC = () => {
     };
   }, [previewDataUrl, draftCropBox, applySmartCrop]);
 
-  // 下書き写真と切り抜き設定の変更に応じて、リアルタイムに3:4正規化プレビューを生成（まとめ撮り複数服用）
+  // 3:4 プレビュー生成（まとめ撮り）
   useEffect(() => {
     let isMounted = true;
     if (
@@ -496,9 +433,7 @@ export const AiSyncView: React.FC = () => {
         }
       })
     ).then((previews) => {
-      if (isMounted) {
-        setBatchNormalizedPreviews(previews);
-      }
+      if (isMounted) setBatchNormalizedPreviews(previews);
     });
 
     return () => {
@@ -506,23 +441,17 @@ export const AiSyncView: React.FC = () => {
     };
   }, [previewDataUrl, draftBatchGarments, batchSmartCropFlags]);
 
-  // Step 3 単一確認パネルで種別を手動切替（相性3配列の自動クリア & 注記表示）
   const handleSwitchCategory = (targetCategory: Category) => {
     if (!draftEditItem || draftEditItem.category === targetCategory) return;
-    const switched = switchDraftItemCategory(
-      draftEditItem,
-      targetCategory,
-      mergedClosetData.items
-    );
+    const switched = switchDraftItemCategory(draftEditItem, targetCategory, mergedClosetData.items);
     setDraftEditItem(switched);
     setIsCategorySwitched(true);
     setJsonInput(JSON.stringify(switched, null, 2));
   };
 
-  // Step 3 単一確認パネルでのインライン微修正
-  const handleUpdateDraftField = <K extends keyof ClosetItem>(
+  const handleUpdateDraftField = <K extends keyof BatchGarmentDraftItem>(
     field: K,
-    value: ClosetItem[K]
+    value: BatchGarmentDraftItem[K]
   ) => {
     if (!draftEditItem) return;
     const updated = { ...draftEditItem, [field]: value };
@@ -530,36 +459,20 @@ export const AiSyncView: React.FC = () => {
     setJsonInput(JSON.stringify(updated, null, 2));
   };
 
-  // Step 3 単一寸法（GarmentMeasurements）の微修正ハンドラー
   const handleUpdateMeasurement = (key: keyof GarmentMeasurements, rawVal: string) => {
     if (!draftEditItem) return;
-    const currentM: GarmentMeasurements = { ...(draftEditItem.measurements || {}) };
-    if (rawVal.trim() === '') {
-      delete currentM[key];
-    } else {
-      const num = parseFloat(rawVal);
-      if (!isNaN(num)) {
-        currentM[key] = num;
-      }
-    }
-    const hasKeys = Object.keys(currentM).length > 0;
-    const updatedM = hasKeys ? currentM : undefined;
-    handleUpdateDraftField('measurements', updatedM);
+    handleUpdateDraftField('measurements', updateMeasurementValue(draftEditItem.measurements, key, rawVal));
   };
 
-  // Step 3 まとめ撮り確認パネルでの種別切替ハンドラー
   const handleSwitchBatchItemCategory = (idx: number, targetCategory: Category) => {
-    if (!draftBatchGarments) return;
-    const item = draftBatchGarments[idx];
-    if (item.category === targetCategory) return;
-    const switched = switchDraftItemCategory(item, targetCategory, mergedClosetData.items);
+    if (!draftBatchGarments || draftBatchGarments[idx]?.category === targetCategory) return;
+    const switched = switchDraftItemCategory(draftBatchGarments[idx], targetCategory, mergedClosetData.items);
     const nextList = [...draftBatchGarments];
     nextList[idx] = switched as BatchGarmentDraftItem;
     setDraftBatchGarments(nextList);
     setJsonInput(JSON.stringify({ garments: nextList }, null, 2));
   };
 
-  // Step 3 まとめ撮り確認パネルでのフィールド更新ハンドラー
   const handleUpdateBatchItemField = <K extends keyof BatchGarmentDraftItem>(
     idx: number,
     field: K,
@@ -572,66 +485,19 @@ export const AiSyncView: React.FC = () => {
     setJsonInput(JSON.stringify({ garments: nextList }, null, 2));
   };
 
-  // Step 3 まとめ撮り確認パネルでの寸法更新ハンドラー
   const handleUpdateBatchMeasurement = (
     idx: number,
     key: keyof GarmentMeasurements,
     rawVal: string
   ) => {
     if (!draftBatchGarments) return;
-    const target = draftBatchGarments[idx];
-    const currentM: GarmentMeasurements = { ...(target.measurements || {}) };
-    if (rawVal.trim() === '') {
-      delete currentM[key];
-    } else {
-      const num = parseFloat(rawVal);
-      if (!isNaN(num)) {
-        currentM[key] = num;
-      }
-    }
-    const hasKeys = Object.keys(currentM).length > 0;
-    const updatedM = hasKeys ? currentM : undefined;
-    handleUpdateBatchItemField(idx, 'measurements', updatedM);
+    handleUpdateBatchItemField(
+      idx,
+      'measurements',
+      updateMeasurementValue(draftBatchGarments[idx].measurements, key, rawVal)
+    );
   };
 
-  // プロンプトの生成とコピー（通常モード／まとめ撮りモード）
-  const handleCopyPromptAndData = async () => {
-    const promptText =
-      registrationMode === 'batch'
-        ? buildBatchRegistrationPrompt({
-            items: mergedClosetData.items,
-            wifeNgPairs,
-            optionalNote,
-          })
-        : buildSingleRegistrationPrompt({
-            items: mergedClosetData.items,
-            wifeNgPairs,
-            nextShirtId,
-            nextPantsId,
-            optionalNote,
-            manualCategory,
-            manualIsOuterwear,
-            manualItemName,
-            manualSleeve,
-          });
-
-    const ok = await copyTextToClipboard(promptText);
-    triggerCopyFeedback(setCopiedPromptStatus, promptTimerRef, ok);
-  };
-
-  // ワードローブ買い足し相談プロンプトの生成とコピー
-  const handleCopyConsultationPrompt = async () => {
-    const promptText = buildShoppingConsultationPrompt({
-      items: mergedClosetData.items,
-      wifeNgPairs,
-      wearHistory,
-      userMemo: consultationMemo,
-    });
-    const ok = await copyTextToClipboard(promptText);
-    triggerCopyFeedback(setCopiedConsultPromptStatus, consultPromptTimerRef, ok);
-  };
-
-  // 失敗した Drive アップロード項目を重複なく永続化する共通ヘルパー（単一登録・まとめ撮り共通）
   const recordFailedDriveUploads = (newFailedUploads: FailedDriveUploadItem[]) => {
     if (newFailedUploads.length === 0) return;
     const updatedFailed = mergeFailedDriveUploads(failedDriveUploads, newFailedUploads);
@@ -641,13 +507,12 @@ export const AiSyncView: React.FC = () => {
     }
   };
 
-  // Step 3: JSON適用・自動マージ・写真の本保存・下書き消去・GASアップロード連動
+  // Step 3: 単一アイテムの適用
   const handleApplyJson = async () => {
     if (isApplyingSingle) return;
     setImportStatus(null);
     const parseRes = parseSyncInputJson(jsonInput, mergedClosetData.items);
 
-    // 単一アイテムの適用
     if (!parseRes.item || parseRes.kind !== 'single') {
       setImportStatus({
         type: 'error',
@@ -658,27 +523,23 @@ export const AiSyncView: React.FC = () => {
 
     setIsApplyingSingle(true);
     try {
-      // 微調整中の draftEditItem を採用
-      const candidateItem = draftEditItem ? { ...draftEditItem } : { ...parseRes.item };
+      const candidateWithCrop = (draftEditItem
+        ? { ...draftEditItem }
+        : { ...parseRes.item }) as BatchGarmentDraftItem;
 
-      // 寸法値の健全化（10〜200cmの範囲外があれば除去・0.5cm刻み正規化）
+      const { cropBox: _unusedCropBox, ...candidateItem } = candidateWithCrop;
       candidateItem.measurements = validateGarmentMeasurements(
         candidateItem.measurements,
         candidateItem.category
       );
 
-      // cropBox は画像切り抜き用メタデータのため、アイテムスキーマから除去
-      delete (candidateItem as any).cropBox;
-
-      const jsonString = JSON.stringify(candidateItem);
-      const res = importCustomData(jsonString);
+      const res = importCustomData(JSON.stringify(candidateItem));
 
       if (res.success) {
         const addedItem = res.addedItem;
         let extraMsg = '';
         let shouldPreservePhoto = false;
 
-        // 写真の下書き本保存・3:4正規化・GASアップロード・下書き消去
         if (currentBlob && addedItem) {
           const effectiveCropBox =
             applySmartCrop && draftCropBox && normalizeCropBox(draftCropBox) ? draftCropBox : null;
@@ -706,7 +567,6 @@ export const AiSyncView: React.FC = () => {
           let localSaveOk = false;
 
           try {
-            // 1. 確定したIDで画像を本保存ストア（IndexedDB）へ永続化 (0ms)
             await saveImageBlob(addedItem.id, finalBlob, Date.now());
             localSaveOk = true;
           } catch (saveErr: unknown) {
@@ -752,7 +612,6 @@ export const AiSyncView: React.FC = () => {
           }
 
           if (localSaveOk) {
-            // 2. GAS 設定がある場合は Google ドライブ正本フォルダへ自動アップロード
             if (gasConfig.webAppUrl && finalDataUrl) {
               setImageUploadStatus({
                 type: 'uploading',
@@ -802,7 +661,6 @@ export const AiSyncView: React.FC = () => {
                 : `（※画像正規化に失敗したため、端末内 IndexedDB に「${addedItem.id}（元画像）」として保存完了）`;
             }
 
-            // 3. STORE_IMAGES 本保存済みのため共有下書き枠を解放（Drive再試行は STORE_IMAGES から読む）
             try {
               await clearDraftImage();
             } catch (clearErr: unknown) {
@@ -824,7 +682,6 @@ export const AiSyncView: React.FC = () => {
             : 'クローゼットデータを適用し、保存しました！',
         });
 
-        // フォームのクリーンアップ（Drive送信失敗時は下書き写真のみ保持し、服の二重登録を防止）
         setJsonInput('');
         setDraftEditItem(null);
         setDraftCropBox(null);
@@ -847,14 +704,13 @@ export const AiSyncView: React.FC = () => {
     }
   };
 
-  // Step 3: まとめ撮り服の一括マージ・保存・画像処理ハンドラー
+  // Step 3: まとめ撮り服の一括マージ・保存・画像処理
   const handleApplyBatchGarments = async () => {
     if (!draftBatchGarments || draftBatchGarments.length === 0) return;
     setImportStatus(null);
     setIsApplyingBatch(true);
 
     try {
-      // 修正2: 直列画像処理とDriveアップロード完了まで background push を遅延させる
       const result = importBatchGarments(draftBatchGarments, batchIncludedFlags, { skipPush: true });
 
       if (!result.valid && result.appliedCount === 0) {
@@ -865,7 +721,6 @@ export const AiSyncView: React.FC = () => {
         return;
       }
 
-      // 適用成功した着の画像処理（3:4正規化プレビュー保存およびGoogleドライブ同期）
       const appliedResults = result.results.filter(
         (r) => r.status === 'applied' && r.assignedId && r.item
       );
@@ -903,12 +758,10 @@ export const AiSyncView: React.FC = () => {
             console.warn(`Smart crop failed for ${resItem.assignedId}, fallback to original blob:`, cropErr);
           }
 
-          // 1. 確定したIDで画像を本保存ストア（IndexedDB）へ永続化 (0ms)
           if (finalBlob) {
             await saveImageBlob(resItem.assignedId, finalBlob, Date.now());
           }
 
-          // 2. GAS 設定がある場合は Google ドライブ正本フォルダへ自動アップロード（直列進行・進捗表示）
           if (gasConfig.webAppUrl && finalDataUrl) {
             const label = isNormalized ? '3:4正規化版' : '元画像フォールバック';
             setImageUploadStatus({
@@ -931,7 +784,7 @@ export const AiSyncView: React.FC = () => {
                   failedAt: Date.now(),
                 });
               }
-            } catch (uErr) {
+            } catch {
               newFailedUploads.push({
                 itemId: resItem.assignedId,
                 label,
@@ -942,7 +795,6 @@ export const AiSyncView: React.FC = () => {
         }
       }
 
-      // 修正1: 失敗した着の画像アップロード情報を永続化し、ページ再読み込み後も再試行可能にする
       recordFailedDriveUploads(newFailedUploads);
 
       if (gasConfig.webAppUrl && appliedResults.length > 0) {
@@ -959,32 +811,24 @@ export const AiSyncView: React.FC = () => {
         }
       }
 
-      // 修正2: 直列画像処理とDriveアップロード完了後に background push を実行
       triggerBackgroundPush();
 
-      // 部分適用（一部失敗）か全着成功かの判定
       const remaining = result.remainingDrafts ?? [];
       if (remaining.length > 0) {
-        // 部分適用: 失敗した着を下書きに残し、元画像は消去しない（再試行可能）
         setJsonInput(JSON.stringify({ garments: remaining }, null, 2));
         setDraftBatchGarments(remaining);
         setBatchIncludedFlags(remaining.map(() => true));
         setBatchSmartCropFlags(remaining.map(() => true));
-
         setImportStatus({
           type: 'success',
           message: `一部の服（${result.appliedCount}着）を登録しました！ 失敗した ${remaining.length}着 は下書きに残しています。内容を確認・修正して再登録してください。`,
         });
       } else {
-        // 全着成功:
-        // 全適用着は STORE_IMAGES に保存済みのため、Drive 失敗の有無に関わらず共有下書き枠を解放し
-        // 次の服の撮影・選択を妨げない（Drive再試行は STORE_IMAGES から実行される）
         await clearDraftImage();
         setCurrentBlob(null);
         setPreviewDataUrl(null);
         setBatchNormalizedPreviews([]);
         setIsDraftRestored(false);
-
         setJsonInput('');
         setDraftBatchGarments(null);
         setBatchIncludedFlags([]);
@@ -996,7 +840,6 @@ export const AiSyncView: React.FC = () => {
           unconfirmedCount > 0
             ? `（うち${unconfirmedCount}着は色未確定として登録し、メモに目安を追記しました。後から写真からのフル見直しで確定できます）`
             : '';
-
         const uploadWarningMsg =
           newFailedUploads.length > 0
             ? ` ※Google ドライブへの画像アップロードに${newFailedUploads.length}着失敗しました。下の「失敗した画像のみ再試行」から画像のみアップロードできます。`
@@ -1009,10 +852,9 @@ export const AiSyncView: React.FC = () => {
       }
     } catch (err: unknown) {
       console.error('Failed to apply batch garments:', err);
-      const msg = err instanceof Error ? err.message : 'まとめ撮り登録に失敗しました。';
       setImportStatus({
         type: 'error',
-        message: msg,
+        message: err instanceof Error ? err.message : 'まとめ撮り登録に失敗しました。',
       });
     } finally {
       setIsApplyingBatch(false);
@@ -1032,1534 +874,92 @@ export const AiSyncView: React.FC = () => {
         </p>
       </div>
 
-      {/* Step 1: Photo selection, draft storage & restore */}
-      <section className="bg-slate-800/80 border border-slate-700/70 rounded-2xl p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center">
-            1
-          </span>
-          <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
-            <Camera className="w-4 h-4 text-sky-400" />
-            服の写真を選択（自動下書き保存）
-          </h3>
-        </div>
-
-        {/* Registration Mode Switcher */}
-        <div className="pl-8">
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => handleModeSwitch('single')}
-              className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 transition-all ${
-                registrationMode === 'single'
-                  ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-950 ring-1 ring-blue-400'
-                  : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:text-white'
-              }`}
-            >
-              <span>👕 1着ずつ登録（通常）</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleModeSwitch('batch')}
-              className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 transition-all ${
-                registrationMode === 'batch'
-                  ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-950 ring-1 ring-blue-400'
-                  : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:text-white'
-              }`}
-            >
-              <span>🧥 まとめ撮り一括登録（最大3着）</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Dynamic A4 Paper & Photography Guide Banner */}
-        <div className="pl-8">
-          {registrationMode === 'single' ? (
-            <div className="p-2.5 bg-blue-950/40 border border-blue-800/40 rounded-xl text-xs text-blue-300 leading-relaxed">
-              💡 服の隣に <strong>A4の白い紙（210×297mm）</strong> を置いて撮影すると、AIがA4用紙を参照して色判定（色かぶり考慮）・実寸（cm）推定・服だけの自動切り抜き（3:4配置）を行います。
-            </div>
-          ) : (
-            <div className="p-2.5 bg-blue-950/40 border border-blue-800/40 rounded-xl text-xs text-blue-300 leading-relaxed">
-              💡 <strong>服同士を重ねず、少し間を空けて並べ</strong>、その隣に <strong>A4の白い紙（210×297mm）を1枚</strong> 置いて撮影してください（推奨2〜3着・最大3着）。AIがA4用紙を全着共通の基準として色判定（色かぶり考慮）・実寸（cm）推定・着ごとの自動切り抜き（3:4配置）を行います。
-            </div>
-          )}
-        </div>
-
-        <p className="text-xs text-slate-300 leading-relaxed pl-8">
-          スマホの写真を選択またはカメラ撮影します。写真はアプリ内の専用下書き枠に自動保存されるため、Gemini アプリに切り替えて戻っても消えません。
-        </p>
-
-        <div className="pl-8 space-y-3">
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileSelect}
-            accept="image/*"
-            className="hidden"
-          />
-
-          <div className="flex flex-wrap gap-2.5 items-center">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isProcessingImage}
-              className="min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 disabled:bg-slate-700 text-white shadow-lg shadow-sky-900/40 flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
-            >
-              {isProcessingImage ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>画像を処理中...</span>
-                </>
-              ) : (
-                <>
-                  <Camera className="w-4 h-4" />
-                  <span>{previewDataUrl ? '📷 写真を変更する' : '📷 写真を選択 / 撮影する'}</span>
-                </>
-              )}
-            </button>
-
-            {previewDataUrl && (
-              <button
-                type="button"
-                onClick={handleClearPhoto}
-                className="min-h-[44px] py-2.5 px-3 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-800/60 flex items-center justify-center gap-1.5 transition-all"
-              >
-                <X className="w-4 h-4 text-rose-400" />
-                <span>写真を取り消す</span>
-              </button>
-            )}
-          </div>
-
-          {/* Photo Preview & Draft Status */}
-          {previewDataUrl && (
-            <div className="p-3 bg-slate-900/80 rounded-xl border border-slate-700/60 flex items-center gap-3">
-              <div className="w-16 h-20 rounded-lg overflow-hidden bg-slate-950 flex-shrink-0 border border-slate-700">
-                <img
-                  src={previewDataUrl}
-                  alt="下書き写真"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-bold text-white">下書き写真</span>
-                  <span className="text-[10px] bg-sky-950 text-sky-300 border border-sky-800 px-1.5 py-0.5 rounded font-bold">
-                    下書き1枠保存中
-                  </span>
-                  {isDraftRestored && (
-                    <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-1.5 py-0.5 rounded font-bold flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                      自動復元済
-                    </span>
-                  )}
-                </div>
-                {imageUploadStatus.text ? (
-                  <p
-                    className={`text-[11px] leading-relaxed flex items-center gap-1 ${
-                      imageUploadStatus.type === 'success'
-                        ? 'text-emerald-300'
-                        : imageUploadStatus.type === 'error'
-                        ? 'text-amber-300'
-                        : 'text-sky-300'
-                    }`}
-                  >
-                    {imageUploadStatus.type === 'uploading' && (
-                      <RefreshCw className="w-3 h-3 animate-spin flex-shrink-0" />
-                    )}
-                    {imageUploadStatus.type === 'success' && (
-                      <CheckCircle2 className="w-3 h-3 flex-shrink-0 text-emerald-400" />
-                    )}
-                    {imageUploadStatus.type === 'error' && (
-                      <AlertCircle className="w-3 h-3 flex-shrink-0 text-amber-400" />
-                    )}
-                    <span>{imageUploadStatus.text}</span>
-                  </p>
-                ) : (
-                  <p className="text-[11px] text-slate-400 leading-relaxed">
-                    {registrationMode === 'batch'
-                      ? '※ JSON取り込み時に各着へ連番IDを自動割り当てし、3:4正規化本保存・ドライブ同期されます。'
-                      : `※ JSON取り込み成功時に確定ID（${nextShirtId} または ${nextPantsId}）で3:4正規化本保存・ドライブ同期されます。`}
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* 修正1: Google ドライブ・端末内画像保存失敗時の再試行バナー (Step 1) */}
-          {failedDriveUploads.length > 0 && (() => {
-            const hasLocalSavePending = failedDriveUploads.some((f) => f.needsLocalSave === true);
-            return (
-              <div className="p-3 bg-amber-950/70 border border-amber-700/80 rounded-xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold flex items-center gap-1.5 text-amber-300">
-                    <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                    {hasLocalSavePending
-                      ? `端末内・ドライブへの画像保存未完了（${failedDriveUploads.length}着）`
-                      : `Google ドライブへの画像保存未完了（${failedDriveUploads.length}着）`}
-                  </span>
-                </div>
-                <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                  {hasLocalSavePending
-                    ? `服データの登録は完了しています。服を二重登録することなく、未完了の画像（${failedDriveUploads.map((f) => f.itemId).join(', ')}）の端末内本保存・ドライブ送信を再試行できます。`
-                    : `服データと端末内 IndexedDB への画像保存は完了しています。服を二重登録することなく、未送信の画像（${failedDriveUploads.map((f) => f.itemId).join(', ')}）のみをドライブへ再送信できます。`}
-                </p>
-                <button
-                  type="button"
-                  onClick={handleRetryDriveUploads}
-                  disabled={isRetryingDriveUploads}
-                  className="min-h-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 disabled:bg-slate-700 text-white shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
-                >
-                  {isRetryingDriveUploads ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>{hasLocalSavePending ? '画像を再保存・再送信中...' : 'ドライブへ画像再送信中...'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <UploadCloud className="w-4 h-4" />
-                      <span>
-                        {hasLocalSavePending
-                          ? `☁️ 失敗した画像（${failedDriveUploads.length}着）を再保存・再試行`
-                          : `☁️ 失敗した画像（${failedDriveUploads.length}着）のみ再試行`}
-                      </span>
-                    </>
-                  )}
-                </button>
-              </div>
-            );
-          })()}
-        </div>
-      </section>
-
-      {/* Step 2: 1-line optional memo & Prompt Generation */}
-      <section className="bg-slate-800/80 border border-slate-700/70 rounded-2xl p-4 space-y-4">
-        <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center">
-            2
-          </span>
-          <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
-            <FileCode className="w-4 h-4 text-indigo-400" />
-            プロンプトコピー ＆ Geminiに写真相談
-          </h3>
-        </div>
-
-        <p className="text-xs text-slate-300 leading-relaxed pl-8">
-          プロンプトをコピーして Gemini に写真と一緒に送信するだけです。写真で判別しにくい特徴がある場合のみ、1行メモを入力してください。
-        </p>
-
-        <div className="pl-8 space-y-3">
-          {/* Optional 1-line memo */}
-          <div>
-            <label className="text-[11px] font-bold text-slate-300 mb-1 flex items-center gap-1">
-              <FileText className="w-3.5 h-3.5 text-indigo-400" />
-              <span>補足メモ（任意・1行）</span>
-            </label>
-            <input
-              type="text"
-              value={optionalNote}
-              onChange={(e) => setOptionalNote(e.target.value)}
-              placeholder="例: ストレッチあり、麻混で涼しい、ウエストゴム 等（空欄でもOK）"
-              className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-            />
-          </div>
-
-          {/* Collapsible Manual Override Accordion (Single mode only) */}
-          {registrationMode === 'single' && (
-            <div className="border border-slate-700/60 rounded-xl overflow-hidden bg-slate-900/40">
-              <button
-                type="button"
-                onClick={() => setIsManualOverrideOpen(!isManualOverrideOpen)}
-                className="w-full min-h-[44px] px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-300 hover:text-white transition-colors"
-              >
-                <span className="flex items-center gap-1.5">
-                  <Sliders className="w-3.5 h-3.5 text-slate-400" />
-                  <span>⚙️ 種別・名前・袖丈を手動で固定する（任意）</span>
-                </span>
-                {isManualOverrideOpen ? (
-                  <ChevronUp className="w-4 h-4 text-slate-400" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-slate-400" />
-                )}
-              </button>
-
-              {isManualOverrideOpen && (
-                <div className="p-3.5 border-t border-slate-800 space-y-3 bg-slate-900/70">
-                  {/* Manual Category Selection */}
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-300 mb-1.5 block">
-                      種別指定
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setManualCategory('auto')}
-                        className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
-                          manualCategory === 'auto'
-                            ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-950'
-                            : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:text-white'
-                        }`}
-                      >
-                        AIにおまかせ
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setManualCategory('shirt')}
-                        className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
-                          manualCategory === 'shirt'
-                            ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-950'
-                            : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:text-white'
-                        }`}
-                      >
-                        シャツ ({nextShirtId})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setManualCategory('pants')}
-                        className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
-                          manualCategory === 'pants'
-                            ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-950'
-                            : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:text-white'
-                        }`}
-                      >
-                        パンツ ({nextPantsId})
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Manual Outerwear Selection */}
-                  {(manualCategory === 'auto' || manualCategory === 'shirt') && (
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-300 mb-1.5 block">
-                        羽織り分類指定（シャツの場合）
-                      </label>
-                      <div className="grid grid-cols-3 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setManualIsOuterwear('auto')}
-                          className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
-                            manualIsOuterwear === 'auto'
-                              ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-950'
-                              : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:text-white'
-                          }`}
-                        >
-                          AIにおまかせ
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setManualIsOuterwear('single')}
-                          className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
-                            manualIsOuterwear === 'single'
-                              ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-950'
-                              : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:text-white'
-                          }`}
-                        >
-                          👔 1枚もの
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setManualIsOuterwear('outerwear')}
-                          className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
-                            manualIsOuterwear === 'outerwear'
-                              ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-950'
-                              : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:text-white'
-                          }`}
-                        >
-                          🧥 羽織り
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Manual Item Name */}
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-300 mb-1 block">
-                      アイテム名固定
-                    </label>
-                    <input
-                      type="text"
-                      value={manualItemName}
-                      onChange={(e) => setManualItemName(e.target.value)}
-                      placeholder="指定がなければ写真から自動命名"
-                      className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500"
-                    />
-                  </div>
-
-                  {/* Manual Season/Sleeve */}
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-300 mb-1.5 block">
-                      季節・袖丈固定
-                    </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {(manualCategory === 'shirt'
-                        ? SHIRT_SLEEVE_PRESETS
-                        : manualCategory === 'pants'
-                        ? PANTS_SLEEVE_PRESETS
-                        : [...SHIRT_SLEEVE_PRESETS, ...PANTS_SLEEVE_PRESETS]
-                      ).map((preset) => {
-                        const isSelected = manualSleeve === preset;
-                        return (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => setManualSleeve(isSelected ? '' : preset)}
-                            className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
-                              isSelected
-                                ? 'bg-blue-600 text-white border-blue-500 shadow-md ring-1 ring-blue-400'
-                                : 'bg-slate-950 text-slate-400 border-slate-700 hover:text-white'
-                            }`}
-                          >
-                            {preset}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* 奥様NGの注意喚起 */}
-          {activeWifeNgPairs.length > 0 && (
-            <div className="p-2.5 bg-rose-950/40 border border-rose-800/40 rounded-xl flex items-center gap-2 text-[11px] text-rose-300">
-              <ShieldCheck className="w-4 h-4 flex-shrink-0 text-rose-400" />
-              <span>
-                登録済みの<strong>奥様NG（{activeWifeNgPairs.length}件）</strong>と競合しないようプロンプトを構築します。
-              </span>
-            </div>
-          )}
-
-          {/* Copy Prompt Button */}
-          <button
-            onClick={handleCopyPromptAndData}
-            className={`w-full min-h-[44px] py-3 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-lg ${
-              copiedPromptStatus === 'success'
-                ? 'bg-emerald-600 text-white'
-                : copiedPromptStatus === 'error'
-                ? 'bg-rose-600 text-white'
-                : 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-900/40 active:scale-[0.98]'
-            }`}
-          >
-            {copiedPromptStatus === 'success' ? (
-              <>
-                <Check className="w-4 h-4" />
-                <span>コピー完了！ Gemini に写真と一緒に貼ってください</span>
-              </>
-            ) : copiedPromptStatus === 'error' ? (
-              <>
-                <AlertCircle className="w-4 h-4" />
-                <span>コピーに失敗しました（もう一度お試しください）</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-4 h-4" />
-                <span>
-                  {registrationMode === 'batch'
-                    ? '📋 まとめ撮り用プロンプトをコピー（推奨2〜3着・最大3着）'
-                    : `📋 Gemini相談用プロンプトをコピー（次連番: ${nextShirtId} / ${nextPantsId}）`}
-                </span>
-              </>
-            )}
-          </button>
-        </div>
-      </section>
-
-      {/* Step 3: Apply JSON, Confirmation & Fine-tuning Panel */}
-      <section className="bg-slate-800/80 border border-slate-700/70 rounded-2xl p-4 space-y-4">
-        <div className="flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center">
-            3
-          </span>
-          <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
-            <ArrowRight className="w-4 h-4 text-emerald-400" />
-            AIが出力したJSONを貼り付けて適用
-          </h3>
-        </div>
-
-        <p className="text-xs text-slate-300 leading-relaxed pl-8">
-          Geminiから出力された【1着分のJSON】（またはまとめ撮り一括登録JSON）を貼り付けると、下に確認・微修正パネルが表示されます。
-        </p>
-
-        <div className="pl-8 space-y-3">
-          <textarea
-            value={jsonInput}
-            onChange={(e) => setJsonInput(e.target.value)}
-            placeholder={
-              registrationMode === 'batch'
-                ? `{\n  "garments": [\n    {\n      "category": "shirt",\n      "name": "...",\n      "color": "濃紺",\n      "cropBox": { ... },\n      ...\n    }\n  ]\n}`
-                : `{\n  "id": "${nextShirtId} または ${nextPantsId}",\n  "category": "shirt または pants",\n  "color": "濃紺",\n  "name": "...",\n  "measurements": { ... },\n  "cropBox": { ... },\n  ...\n}`
-            }
-            rows={5}
-            className="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500"
-          />
-
-          {/* 修正4: JSON パース警告（既存ID重複、ID付き配列等） */}
-          {jsonParseWarning && (
-            <div className="p-2.5 bg-rose-950/70 border border-rose-800/80 rounded-xl flex items-start gap-2 text-xs text-rose-300">
-              <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400 mt-0.5" />
-              <span className="leading-relaxed">{jsonParseWarning}</span>
-            </div>
-          )}
-
-          {/* Case B: Single Item Inline Confirmation & Fine-tuning Panel */}
-          {draftEditItem && (
-            <div className="p-4 bg-slate-900/95 border border-indigo-500/50 rounded-2xl space-y-4 shadow-2xl">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-indigo-300 flex items-center gap-1.5">
-                    <Sliders className="w-3.5 h-3.5 text-indigo-400" />
-                    取り込み内容の確認・微修正 (ID: {draftEditItem.id})
-                  </span>
-                </div>
-                <span className="text-[11px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800 px-2 py-0.5 rounded-lg">
-                  {draftEditItem.category === 'shirt' ? 'シャツ' : 'パンツ'}
-                </span>
-              </div>
-
-              {/* 1. Category Switcher */}
-              <div>
-                <label className="text-[11px] font-bold text-slate-300 mb-1.5 block">
-                  種別（もしAIの判定が違っていればここで切替）
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchCategory('shirt')}
-                    className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
-                      draftEditItem.category === 'shirt'
-                        ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-950 ring-1 ring-blue-400'
-                        : 'bg-slate-950 text-slate-400 border-slate-700 hover:text-white'
-                    }`}
-                  >
-                    シャツ ({nextShirtId})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchCategory('pants')}
-                    className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
-                      draftEditItem.category === 'pants'
-                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-950 ring-1 ring-emerald-400'
-                        : 'bg-slate-950 text-slate-400 border-slate-700 hover:text-white'
-                    }`}
-                  >
-                    パンツ ({nextPantsId})
-                  </button>
-                </div>
-
-                {isCategorySwitched && (
-                  <div className="mt-2.5 p-2.5 bg-amber-950/60 border border-amber-800/80 rounded-xl flex items-start gap-2 text-xs text-amber-300">
-                    <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-400 mt-0.5" />
-                    <span>
-                      ⚠️ 種別を変更したため、相性リスト（出社◎・リモート○・NG）は未設定（0件）になりました。再度 Gemini に相談するか、このまま追加して後から編集してください。
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Outerwear Toggle (Shirt only) */}
-              {draftEditItem.category === 'shirt' && (
-                <div>
-                  <label className="text-[11px] font-bold text-slate-300 mb-1.5 flex items-center justify-between">
-                    <span>羽織り分類</span>
-                    <span className="text-[10px] text-indigo-400 font-mono">
-                      {draftEditItem.isOuterwear ? '🧥 羽織り' : '👔 1枚もの'}
-                    </span>
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateDraftField('isOuterwear', false)}
-                      className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
-                        !draftEditItem.isOuterwear
-                          ? 'bg-blue-600 text-white border-blue-500 shadow-md ring-1 ring-blue-400'
-                          : 'bg-slate-950 text-slate-400 border-slate-700 hover:text-white'
-                      }`}
-                    >
-                      👔 1枚もの
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateDraftField('isOuterwear', true)}
-                      className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
-                        draftEditItem.isOuterwear
-                          ? 'bg-indigo-600 text-white border-indigo-500 shadow-md ring-1 ring-indigo-400'
-                          : 'bg-slate-950 text-slate-400 border-slate-700 hover:text-white'
-                      }`}
-                    >
-                      🧥 羽織り
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* 2. Color Palette Chips */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
-                    <Palette className="w-3.5 h-3.5 text-blue-400" />
-                    <span>色パレット（13色から1つ選択）</span>
-                  </label>
-                  <span className="text-[10px] text-blue-400 font-mono">
-                    選択中: {draftEditItem.color || '未確定'}
-                  </span>
-                </div>
-
-                {/* Validation warning if color is missing or invalid */}
-                {(!draftEditItem.color || !isValidGarmentColor(draftEditItem.color)) && (
-                  <div className="mb-2 p-2 bg-amber-950/60 border border-amber-800/70 rounded-xl flex items-center gap-2 text-xs text-amber-300">
-                    <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-400" />
-                    <span>
-                      ⚠️ 色：未確定{draftEditItem.color ? `（目安：${draftEditItem.color}）` : ''} — 下の13色からタップして確定するか、未確定のまま登録できます。
-                    </span>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                  {GARMENT_COLOR_PALETTE.map((c) => {
-                    const isSelected = draftEditItem.color === c;
-                    const chipStyle = getColorForPalette(c);
-                    return (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => handleUpdateDraftField('color', c)}
-                        className={`min-h-[44px] py-2 px-2.5 rounded-xl text-xs font-bold border flex items-center justify-center gap-2 transition-all ${
-                          isSelected
-                            ? 'bg-blue-600/30 text-white border-blue-400 ring-2 ring-blue-500/60 shadow-lg'
-                            : 'bg-slate-950/80 text-slate-300 border-slate-700/80 hover:border-slate-500 hover:text-white'
-                        }`}
-                      >
-                        <span
-                          className="w-3.5 h-3.5 rounded-full flex-shrink-0 shadow-inner"
-                          style={{
-                            backgroundColor: chipStyle.fill,
-                            border: `1.5px solid ${chipStyle.stroke}`,
-                          }}
-                        />
-                        <span>{c}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 3. Measurements Inputs */}
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
-                  <label className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
-                    <Ruler className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>実寸目安（cm）</span>
-                  </label>
-                  <span className="text-[10px] text-slate-400">
-                    有効範囲：10〜200cm（0.5cm刻み・空欄で未設定）
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(draftEditItem.category === 'shirt'
-                    ? SHIRT_MEASUREMENT_FIELDS
-                    : PANTS_MEASUREMENT_FIELDS
-                  ).map((f) => {
-                    const fieldVal = draftEditItem.measurements?.[f.key];
-                    const isOutOfRange =
-                      fieldVal !== undefined && (fieldVal < 10 || fieldVal > 200);
-                    return (
-                      <div key={f.key} className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-300 flex items-center justify-between px-0.5">
-                          <span>{f.label}</span>
-                          <span className="text-[9px] text-slate-500">{f.desc}</span>
-                        </label>
-                        <div className="relative">
-                          <input
-                            type="number"
-                            min={10}
-                            max={200}
-                            step={0.5}
-                            value={fieldVal ?? ''}
-                            onChange={(e) => handleUpdateMeasurement(f.key, e.target.value)}
-                            placeholder="未設定"
-                            className={`w-full min-h-[44px] p-2.5 pr-8 rounded-xl bg-slate-950 border text-xs text-white focus:outline-none focus:border-blue-500 font-mono ${
-                              isOutOfRange
-                                ? 'border-amber-500/80 text-amber-200'
-                                : 'border-slate-700'
-                            }`}
-                          />
-                          <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-500 font-mono pointer-events-none">
-                            cm
-                          </span>
-                        </div>
-                        {isOutOfRange && (
-                          <p className="text-[9px] text-amber-400 px-0.5">
-                            ※10〜200cm外（保存時除外）
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 4. Smart Cropping Preview & Toggle */}
-              {previewDataUrl && (
-                <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
-                      <Crop className="w-3.5 h-3.5 text-blue-400" />
-                      <span>3:4 画像正規化プレビュー</span>
-                    </span>
-                    {draftCropBox && normalizeCropBox(draftCropBox) ? (
-                      <span className="text-[10px] text-emerald-400 bg-emerald-950/80 border border-emerald-800/80 px-1.5 py-0.5 rounded font-mono">
-                        服領域座標あり
-                      </span>
-                    ) : (
-                      <span className="text-[10px] text-slate-400 bg-slate-900 border border-slate-800 px-1.5 py-0.5 rounded font-mono">
-                        全体配置フォールバック
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Toggle Checkbox */}
-                  <label className="min-h-[44px] flex items-center gap-2.5 p-2 rounded-xl bg-slate-900 border border-slate-800 cursor-pointer hover:bg-slate-800/80 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={applySmartCrop}
-                      onChange={(e) => setApplySmartCrop(e.target.checked)}
-                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 bg-slate-950 border-slate-700"
-                    />
-                    <div className="text-xs text-slate-200">
-                      <span className="font-bold">✂️ 自動切り抜きを適用</span>
-                      <span className="text-[10px] text-slate-400 ml-1.5">
-                        （A4用紙を除いて服本体を中心に3:4配置）
-                      </span>
-                    </div>
-                  </label>
-
-                  {/* Preview Image */}
-                  <div className="flex items-center gap-3 pt-1">
-                    <div className="w-20 h-28 rounded-xl overflow-hidden bg-slate-950 border border-slate-700 flex-shrink-0 relative shadow-inner">
-                      {normalizedPreviewUrl ? (
-                        <img
-                          src={normalizedPreviewUrl}
-                          alt="3:4正規化プレビュー"
-                          className="w-full h-full object-contain"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-500">
-                          生成中...
-                        </div>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-slate-400 leading-relaxed space-y-1">
-                      <div className="text-white font-semibold">
-                        {applySmartCrop && draftCropBox && normalizeCropBox(draftCropBox)
-                          ? '服本体の自動切り抜き（3:4 900×1200px）'
-                          : '全体画像の中央配置（3:4 900×1200px 余白フォールバック）'}
-                      </div>
-                      <p>
-                        確定時にこの3:4画像が IndexedDB と Google ドライブ正本へ保存されます。
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* 5. Name input */}
-              <div>
-                <label className="text-[11px] font-bold text-slate-300 mb-1 block">
-                  アイテム名
-                </label>
-                <input
-                  type="text"
-                  value={draftEditItem.name || ''}
-                  onChange={(e) => handleUpdateDraftField('name', e.target.value)}
-                  className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              {/* 6. Season Sleeve presets */}
-              <div>
-                <label className="text-[11px] font-bold text-slate-300 mb-1.5 flex items-center justify-between">
-                  <span>季節・袖丈</span>
-                  <span className="text-[10px] text-blue-400 font-mono">
-                    選択中: {draftEditItem.seasonSleeve || '未設定'}
-                  </span>
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(draftEditItem.category === 'shirt'
-                    ? SHIRT_SLEEVE_PRESETS
-                    : PANTS_SLEEVE_PRESETS
-                  ).map((preset) => {
-                    const isSelected = draftEditItem.seasonSleeve === preset;
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => handleUpdateDraftField('seasonSleeve', preset)}
-                        className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
-                          isSelected
-                            ? 'bg-blue-600 text-white border-blue-500 shadow-md ring-1 ring-blue-400'
-                            : 'bg-slate-950 text-slate-400 border-slate-700 hover:text-white'
-                        }`}
-                      >
-                        {preset}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 7. Scores (Dress & Comfort) */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] font-bold text-slate-300 mb-1 flex items-center justify-between">
-                    <span>ドレス度 (1.0〜5.0)</span>
-                    <span className="text-[10px] text-amber-400 font-mono font-bold">
-                      {draftEditItem.dressScore ?? 3.5}
-                    </span>
-                  </label>
-                  <input
-                    type="range"
-                    min="1.0"
-                    max="5.0"
-                    step="0.5"
-                    value={draftEditItem.dressScore ?? 3.5}
-                    onChange={(e) =>
-                      handleUpdateDraftField('dressScore', parseFloat(e.target.value))
-                    }
-                    className="w-full accent-amber-500 min-h-[44px]"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold text-slate-300 mb-1 flex items-center justify-between">
-                    <span>快適度 (1.0〜5.0)</span>
-                    <span className="text-[10px] text-emerald-400 font-mono font-bold">
-                      {draftEditItem.comfortScore ?? 3.5}
-                    </span>
-                  </label>
-                  <input
-                    type="range"
-                    min="1.0"
-                    max="5.0"
-                    step="0.5"
-                    value={draftEditItem.comfortScore ?? 3.5}
-                    onChange={(e) =>
-                      handleUpdateDraftField('comfortScore', parseFloat(e.target.value))
-                    }
-                    className="w-full accent-emerald-500 min-h-[44px]"
-                  />
-                </div>
-              </div>
-
-              {/* 8. Notes input */}
-              <div>
-                <label className="text-[11px] font-bold text-slate-300 mb-1 block">
-                  メモ・特徴
-                </label>
-                <input
-                  type="text"
-                  value={draftEditItem.notes || ''}
-                  onChange={(e) => handleUpdateDraftField('notes', e.target.value)}
-                  className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              {/* 9. Compatibility summary chips */}
-              <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 space-y-2">
-                <span className="text-[11px] font-bold text-slate-400 block">相性リストサマリー</span>
-                <div className="flex flex-wrap gap-2 text-xs">
-                  <span className="px-2.5 py-1 rounded-lg bg-blue-950/80 text-blue-300 border border-blue-800">
-                    出社おすすめ: <strong>{draftEditItem.officeRecommendIds?.length ?? 0}着</strong>
-                  </span>
-                  <span className="px-2.5 py-1 rounded-lg bg-emerald-950/80 text-emerald-300 border border-emerald-800">
-                    リモートおすすめ: <strong>{draftEditItem.remoteRecommendIds?.length ?? 0}着</strong>
-                  </span>
-                  <span className="px-2.5 py-1 rounded-lg bg-rose-950/80 text-rose-300 border border-rose-800">
-                    NG: <strong>{draftEditItem.ngIds?.length ?? 0}着</strong>
-                  </span>
-                </div>
-                {draftEditItem.ngReason && draftEditItem.ngReason !== 'なし' && (
-                  <p className="text-[11px] text-rose-400">
-                    NG理由: {draftEditItem.ngReason}
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Case C: Batch Garments Confirmation & Fine-tuning Panel */}
-          {draftBatchGarments && draftBatchGarments.length > 0 && (() => {
-            const assignedBatch = assignSequentialIdsForBatch(
-              mergedClosetData.items,
-              draftBatchGarments,
-              batchIncludedFlags
-            );
-            const includedCount = batchIncludedFlags.filter(Boolean).length;
-            const totalCount = draftBatchGarments.length;
-
-            return (
-              <div className="p-4 bg-slate-900/95 border border-indigo-500/50 rounded-2xl space-y-4 shadow-2xl">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-indigo-300 flex items-center gap-1.5">
-                      <Sliders className="w-3.5 h-3.5 text-indigo-400" />
-                      まとめ撮り確認パネル（全{totalCount}着）
-                    </span>
-                  </div>
-                  <span className="text-[11px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800 px-2 py-0.5 rounded-lg">
-                    {includedCount}着 登録対象 / {totalCount}着
-                  </span>
-                </div>
-
-                {totalCount > MAX_BATCH_GARMENTS && (
-                  <div className="p-2.5 bg-rose-950/80 border border-rose-800 rounded-xl text-xs text-rose-300 flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400 mt-0.5" />
-                    <span>
-                      まとめ撮りの上限（最大{MAX_BATCH_GARMENTS}着）を超えています（現在{totalCount}着）。
-                      チェックを外して{MAX_BATCH_GARMENTS}着以下にするか、JSONを修正してください。
-                    </span>
-                  </div>
-                )}
-
-                <div className="p-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-300 leading-relaxed">
-                  💡 AIが写真から検出した各着の切り抜き・種別・色・寸法です。問題なければそのまま最下部の<strong>［選択した{includedCount}着を一括マージ・保存］</strong>をタップするだけで登録完了します（微修正は任意です）。
-                </div>
-
-                <div className="space-y-4">
-                  {draftBatchGarments.map((draft, idx) => {
-                    const isIncluded = batchIncludedFlags[idx] !== false;
-                    const assignedItem = assignedBatch[idx];
-                    const assignedId = isIncluded ? assignedItem?.id : undefined;
-                    const previewUrl = batchNormalizedPreviews[idx];
-                    const shouldCrop = batchSmartCropFlags[idx] !== false;
-
-                    // 個別アイテムのリアルタイム検証
-                    const category = draft.category;
-                    const tempCandidate: ClosetItem = {
-                      id: assignedId || (category === 'pants' ? 'P999' : 'S999'),
-                      category: category === 'pants' ? 'pants' : 'shirt',
-                      name: draft.name || '無名',
-                      color: draft.color as any,
-                      imageUrl: `/images/${assignedId || (category === 'pants' ? 'P999' : 'S999')}.jpg`,
-                      seasonSleeve: draft.seasonSleeve || '通年',
-                      dressScore: draft.dressScore ?? 3.5,
-                      comfortScore: draft.comfortScore ?? 3.5,
-                      isOuterwear: draft.isOuterwear,
-                      measurements: draft.measurements,
-                      officeRecommendIds: draft.officeRecommendIds || [],
-                      remoteRecommendIds: draft.remoteRecommendIds || [],
-                      ngIds: draft.ngIds || [],
-                      ngReason: draft.ngReason || 'なし',
-                      notes: draft.notes || '',
-                    };
-                    const validation = (category === 'shirt' || category === 'pants')
-                      ? validateSingleClosetItem(tempCandidate, mergedClosetData)
-                      : { valid: false, error: '種別（category）が未設定です。' };
-
-                    const isColorValid = isValidGarmentColor(draft.color);
-
-                    return (
-                      <div
-                        key={idx}
-                        className={`p-3.5 rounded-xl border transition-all space-y-3 ${
-                          !isIncluded
-                            ? 'bg-slate-950/40 border-slate-800/60 opacity-60'
-                            : 'bg-slate-950/90 border-slate-700/80 shadow-md'
-                        }`}
-                      >
-                        {/* Card Header: Checkbox + Assigned ID + Status Badge */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
-                          <label className="min-h-[44px] flex items-center gap-2 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={isIncluded}
-                              onChange={(e) => {
-                                const nextFlags = [...batchIncludedFlags];
-                                nextFlags[idx] = e.target.checked;
-                                setBatchIncludedFlags(nextFlags);
-                              }}
-                              className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 bg-slate-900 border-slate-700"
-                            />
-                            <span className="text-xs font-bold text-white">
-                              この服を登録する（{idx + 1}着目）
-                            </span>
-                          </label>
-
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {isIncluded && assignedId ? (
-                              <span className="text-xs font-mono font-bold bg-blue-950 text-blue-300 border border-blue-800 px-2 py-0.5 rounded">
-                                ID: {assignedId}
-                              </span>
-                            ) : (
-                              <span className="text-xs font-mono text-slate-500 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded">
-                                （除外中）
-                              </span>
-                            )}
-
-                            {isIncluded && (
-                              <span
-                                className={`text-[11px] px-2 py-0.5 rounded font-bold ${
-                                  validation.valid
-                                    ? isColorValid
-                                      ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                                      : 'bg-amber-950 text-amber-300 border border-amber-800'
-                                    : 'bg-rose-950 text-rose-300 border border-rose-800'
-                                }`}
-                              >
-                                {validation.valid
-                                  ? isColorValid
-                                    ? '✅ 検証OK'
-                                    : `⚠️ 色：未確定${draft.color ? `（目安：${draft.color}）` : ''}`
-                                  : `❌ ${validation.error}`}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Card Content (shown when included) */}
-                        {isIncluded && (
-                          <div className="space-y-3 pt-1">
-                            {/* Category Switcher */}
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-400 mb-1 block">
-                                種別（シャツ／パンツ）
-                              </label>
-                              <div className="grid grid-cols-2 gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => handleSwitchBatchItemCategory(idx, 'shirt')}
-                                  className={`min-h-[44px] py-1.5 px-3 rounded-xl text-xs font-bold border transition-all ${
-                                    draft.category === 'shirt'
-                                      ? 'bg-blue-600 text-white border-blue-500 shadow-md ring-1 ring-blue-400'
-                                      : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
-                                  }`}
-                                >
-                                  シャツ
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleSwitchBatchItemCategory(idx, 'pants')}
-                                  className={`min-h-[44px] py-1.5 px-3 rounded-xl text-xs font-bold border transition-all ${
-                                    draft.category === 'pants'
-                                      ? 'bg-emerald-600 text-white border-emerald-500 shadow-md ring-1 ring-emerald-400'
-                                      : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
-                                  }`}
-                                >
-                                  パンツ
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Outerwear Toggle (Shirt only) */}
-                            {draft.category === 'shirt' && (
-                              <div>
-                                <label className="text-[10px] font-bold text-slate-400 mb-1 flex items-center justify-between">
-                                  <span>羽織り分類</span>
-                                  <span className="text-[10px] text-indigo-400 font-mono">
-                                    {draft.isOuterwear ? '🧥 羽織り' : '👔 1枚もの'}
-                                  </span>
-                                </label>
-                                <div className="grid grid-cols-2 gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleUpdateBatchItemField(idx, 'isOuterwear', false)}
-                                    className={`min-h-[44px] py-1.5 px-3 rounded-xl text-xs font-bold border transition-all ${
-                                      !draft.isOuterwear
-                                        ? 'bg-blue-600 text-white border-blue-500 shadow-md ring-1 ring-blue-400'
-                                        : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
-                                    }`}
-                                  >
-                                    👔 1枚もの
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleUpdateBatchItemField(idx, 'isOuterwear', true)}
-                                    className={`min-h-[44px] py-1.5 px-3 rounded-xl text-xs font-bold border transition-all ${
-                                      draft.isOuterwear
-                                        ? 'bg-indigo-600 text-white border-indigo-500 shadow-md ring-1 ring-indigo-400'
-                                        : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
-                                    }`}
-                                  >
-                                    🧥 羽織り
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Color Palette Chips */}
-                            <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
-                                  <Palette className="w-3 h-3 text-blue-400" />
-                                  <span>色パレット</span>
-                                </label>
-                                <span className="text-[10px] text-blue-400 font-mono">
-                                  選択中: {draft.color || '未確定'}
-                                </span>
-                              </div>
-
-                              {(!draft.color || !isColorValid) && (
-                                <div className="mb-2 p-2 bg-amber-950/60 border border-amber-800/70 rounded-xl flex items-center gap-2 text-xs text-amber-300">
-                                  <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
-                                  <span>
-                                    ⚠️ 色：未確定{draft.color ? `（目安：${draft.color}）` : ''} — 13色チップから選択して確定するか、未確定のまま登録できます。
-                                  </span>
-                                </div>
-                              )}
-
-                              <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
-                                {GARMENT_COLOR_PALETTE.map((c) => {
-                                  const isSelected = draft.color === c;
-                                  const chipStyle = getColorForPalette(c);
-                                  return (
-                                    <button
-                                      key={c}
-                                      type="button"
-                                      onClick={() => handleUpdateBatchItemField(idx, 'color', c)}
-                                      className={`min-h-[44px] py-1.5 px-2 rounded-xl text-[11px] font-bold border flex items-center justify-center gap-1.5 transition-all ${
-                                        isSelected
-                                          ? 'bg-blue-600/30 text-white border-blue-400 ring-2 ring-blue-500/60 shadow-lg'
-                                          : 'bg-slate-900 text-slate-300 border-slate-700/80 hover:border-slate-500 hover:text-white'
-                                      }`}
-                                    >
-                                      <span
-                                        className="w-3 h-3 rounded-full flex-shrink-0 shadow-inner"
-                                        style={{
-                                          backgroundColor: chipStyle.fill,
-                                          border: `1.5px solid ${chipStyle.stroke}`,
-                                        }}
-                                      />
-                                      <span>{c}</span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            {/* 3:4 Crop Preview & Toggle */}
-                            {previewDataUrl && (
-                              <div className="p-2.5 bg-slate-900/80 rounded-xl border border-slate-800 space-y-2">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
-                                    <Crop className="w-3 h-3 text-blue-400" />
-                                    <span>3:4 切り抜きプレビュー</span>
-                                  </span>
-                                  {draft.cropBox && normalizeCropBox(draft.cropBox) ? (
-                                    <span className="text-[9px] text-emerald-400 bg-emerald-950/80 border border-emerald-800/80 px-1.5 py-0.5 rounded font-mono">
-                                      服領域座標あり
-                                    </span>
-                                  ) : (
-                                    <span className="text-[9px] text-slate-400 bg-slate-950 border border-slate-800 px-1.5 py-0.5 rounded font-mono">
-                                      全体配置
-                                    </span>
-                                  )}
-                                </div>
-
-                                <label className="min-h-[44px] flex items-center gap-2 p-1.5 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={shouldCrop}
-                                    onChange={(e) => {
-                                      const nextFlags = [...batchSmartCropFlags];
-                                      nextFlags[idx] = e.target.checked;
-                                      setBatchSmartCropFlags(nextFlags);
-                                    }}
-                                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 bg-slate-900 border-slate-700"
-                                  />
-                                  <span className="text-[11px] text-slate-300">
-                                    ✂️ 自動切り抜きを適用（服本体を中心に3:4配置）
-                                  </span>
-                                </label>
-
-                                <div className="flex items-center gap-2.5 pt-1">
-                                  <div className="w-16 h-[88px] rounded-lg overflow-hidden bg-slate-950 border border-slate-700 flex-shrink-0 relative">
-                                    {previewUrl ? (
-                                      <img
-                                        src={previewUrl}
-                                        alt={`3:4プレビュー ${idx + 1}`}
-                                        className="w-full h-full object-contain"
-                                      />
-                                    ) : (
-                                      <div className="w-full h-full flex items-center justify-center text-[9px] text-slate-500">
-                                        生成中...
-                                      </div>
-                                    )}
-                                  </div>
-                                  <p className="text-[10px] text-slate-400 leading-relaxed">
-                                    確定時にこの3:4画像が ID「{assignedId || 'S/P'}」として保存されます。
-                                  </p>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Measurements Inputs */}
-                            <div>
-                              <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-                                <label className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
-                                  <Ruler className="w-3 h-3 text-emerald-400" />
-                                  <span>実寸目安（cm）</span>
-                                </label>
-                                <span className="text-[9px] text-slate-500">
-                                  10〜200cm（0.5cm刻み・空欄で未設定）
-                                </span>
-                              </div>
-
-                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                                {(draft.category === 'shirt'
-                                  ? SHIRT_MEASUREMENT_FIELDS
-                                  : PANTS_MEASUREMENT_FIELDS
-                                ).map((f) => {
-                                  const fieldVal = draft.measurements?.[f.key];
-                                  const isOutOfRange =
-                                    fieldVal !== undefined && (fieldVal < 10 || fieldVal > 200);
-                                  return (
-                                    <div key={f.key} className="space-y-0.5">
-                                      <label className="text-[9px] font-bold text-slate-400 flex items-center justify-between px-0.5">
-                                        <span>{f.label}</span>
-                                        <span className="text-[8px] text-slate-500">{f.desc}</span>
-                                      </label>
-                                      <div className="relative">
-                                        <input
-                                          type="number"
-                                          min={10}
-                                          max={200}
-                                          step={0.5}
-                                          value={fieldVal ?? ''}
-                                          onChange={(e) => handleUpdateBatchMeasurement(idx, f.key, e.target.value)}
-                                          placeholder="未設定"
-                                          className={`w-full min-h-[44px] p-2 pr-7 rounded-xl bg-slate-900 border text-xs text-white focus:outline-none focus:border-blue-500 font-mono ${
-                                            isOutOfRange
-                                              ? 'border-amber-500/80 text-amber-200'
-                                              : 'border-slate-700'
-                                          }`}
-                                        />
-                                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-slate-500 font-mono pointer-events-none">
-                                          cm
-                                        </span>
-                                      </div>
-                                      {isOutOfRange && (
-                                        <p className="text-[8px] text-amber-400 px-0.5">
-                                          ※10〜200cm外（保存時除外）
-                                        </p>
-                                      )}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            {/* Item Name */}
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-400 mb-1 block">
-                                アイテム名
-                              </label>
-                              <input
-                                type="text"
-                                value={draft.name || ''}
-                                onChange={(e) => handleUpdateBatchItemField(idx, 'name', e.target.value)}
-                                className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-blue-500"
-                              />
-                            </div>
-
-                            {/* Season / Sleeve presets */}
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-400 mb-1 flex items-center justify-between">
-                                <span>季節・袖丈</span>
-                                <span className="text-[10px] text-blue-400 font-mono">
-                                  選択中: {draft.seasonSleeve || '未設定'}
-                                </span>
-                              </label>
-                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                                {(draft.category === 'shirt'
-                                  ? SHIRT_SLEEVE_PRESETS
-                                  : PANTS_SLEEVE_PRESETS
-                                ).map((preset) => {
-                                  const isSelected = draft.seasonSleeve === preset;
-                                  return (
-                                    <button
-                                      key={preset}
-                                      type="button"
-                                      onClick={() => handleUpdateBatchItemField(idx, 'seasonSleeve', preset)}
-                                      className={`min-h-[44px] py-1.5 px-2 rounded-xl text-xs font-bold border transition-all ${
-                                        isSelected
-                                          ? 'bg-blue-600 text-white border-blue-500 shadow-md ring-1 ring-blue-400'
-                                          : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
-                                      }`}
-                                    >
-                                      {preset}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            {/* Scores (Dress & Comfort) */}
-                            <div className="grid grid-cols-2 gap-3">
-                              <div>
-                                <label className="text-[10px] font-bold text-slate-400 mb-1 flex items-center justify-between">
-                                  <span>ドレス度 (1.0〜5.0)</span>
-                                  <span className="text-[10px] text-amber-400 font-mono font-bold">
-                                    {draft.dressScore ?? 3.5}
-                                  </span>
-                                </label>
-                                <input
-                                  type="range"
-                                  min="1.0"
-                                  max="5.0"
-                                  step="0.5"
-                                  value={draft.dressScore ?? 3.5}
-                                  onChange={(e) =>
-                                    handleUpdateBatchItemField(idx, 'dressScore', parseFloat(e.target.value))
-                                  }
-                                  className="w-full accent-amber-500 min-h-[44px]"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-[10px] font-bold text-slate-400 mb-1 flex items-center justify-between">
-                                  <span>快適度 (1.0〜5.0)</span>
-                                  <span className="text-[10px] text-emerald-400 font-mono font-bold">
-                                    {draft.comfortScore ?? 3.5}
-                                  </span>
-                                </label>
-                                <input
-                                  type="range"
-                                  min="1.0"
-                                  max="5.0"
-                                  step="0.5"
-                                  value={draft.comfortScore ?? 3.5}
-                                  onChange={(e) =>
-                                    handleUpdateBatchItemField(idx, 'comfortScore', parseFloat(e.target.value))
-                                  }
-                                  className="w-full accent-emerald-500 min-h-[44px]"
-                                />
-                              </div>
-                            </div>
-
-                            {/* Notes input */}
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-400 mb-1 block">
-                                メモ・特徴
-                              </label>
-                              <input
-                                type="text"
-                                value={draft.notes || ''}
-                                onChange={(e) => handleUpdateBatchItemField(idx, 'notes', e.target.value)}
-                                className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-blue-500"
-                              />
-                            </div>
-
-                            {/* Compatibility summary */}
-                            <div className="p-2.5 bg-slate-900/60 rounded-xl border border-slate-800 space-y-1">
-                              <span className="text-[10px] font-bold text-slate-400 block">相性リストサマリー</span>
-                              <div className="flex flex-wrap gap-1.5 text-[11px]">
-                                <span className="px-2 py-0.5 rounded bg-blue-950/80 text-blue-300 border border-blue-800">
-                                  出社おすすめ: <strong>{draft.officeRecommendIds?.length ?? 0}着</strong>
-                                </span>
-                                <span className="px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-800">
-                                  リモートおすすめ: <strong>{draft.remoteRecommendIds?.length ?? 0}着</strong>
-                                </span>
-                                <span className="px-2 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800">
-                                  NG: <strong>{draft.ngIds?.length ?? 0}着</strong>
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Batch Apply Button */}
-                <button
-                  type="button"
-                  onClick={handleApplyBatchGarments}
-                  disabled={isApplyingBatch || includedCount === 0 || totalCount > MAX_BATCH_GARMENTS}
-                  className="w-full min-h-[44px] py-3 px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
-                >
-                  {isApplyingBatch ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>一括マージ・保存中...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Check className="w-4 h-4" />
-                      <span>💾 選択した{includedCount}着を一括マージ・保存</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            );
-          })()}
-
-          {/* 修正1: Google ドライブ・端末内画像保存失敗時の再試行バナー (Step 3) */}
-          {failedDriveUploads.length > 0 && (() => {
-            const hasLocalSavePending = failedDriveUploads.some((f) => f.needsLocalSave === true);
-            return (
-              <div className="p-3 bg-amber-950/70 border border-amber-700/80 rounded-xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold flex items-center gap-1.5 text-amber-300">
-                    <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
-                    {hasLocalSavePending
-                      ? `端末内・ドライブへの画像保存未完了（${failedDriveUploads.length}着）`
-                      : `Google ドライブへの画像保存未完了（${failedDriveUploads.length}着）`}
-                  </span>
-                </div>
-                <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                  {hasLocalSavePending
-                    ? `服データの登録は完了しています。服を二重登録することなく、未完了の画像（${failedDriveUploads.map((f) => f.itemId).join(', ')}）の端末内本保存・ドライブ送信を再試行できます。`
-                    : `服データと端末内 IndexedDB への画像保存は完了しています。服を二重登録することなく、未送信の画像（${failedDriveUploads.map((f) => f.itemId).join(', ')}）のみをドライブへ再送信できます。`}
-                </p>
-                <button
-                  type="button"
-                  onClick={handleRetryDriveUploads}
-                  disabled={isRetryingDriveUploads}
-                  className="min-h-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 disabled:bg-slate-700 text-white shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
-                >
-                  {isRetryingDriveUploads ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>{hasLocalSavePending ? '画像を再保存・再送信中...' : 'ドライブへ画像再送信中...'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <UploadCloud className="w-4 h-4" />
-                      <span>
-                        {hasLocalSavePending
-                          ? `☁️ 失敗した画像（${failedDriveUploads.length}着）を再保存・再試行`
-                          : `☁️ 失敗した画像（${failedDriveUploads.length}着）のみ再試行`}
-                      </span>
-                    </>
-                  )}
-                </button>
-              </div>
-            );
-          })()}
-
-          {importStatus && (
-            <div
-              className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
-                importStatus.type === 'success'
-                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800'
-                  : 'bg-rose-950/80 text-rose-300 border border-rose-800'
-              }`}
-            >
-              {importStatus.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              )}
-              <span>{importStatus.message}</span>
-            </div>
-          )}
-
-          {/* Main Apply Button */}
-          {!draftBatchGarments && (
-            <button
-              onClick={handleApplyJson}
-              disabled={isApplyingSingle}
-              className="w-full min-h-[44px] py-3 px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white shadow-lg shadow-emerald-900/40 flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
-            >
-              {isApplyingSingle ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>適用・保存中...</span>
-                </>
-              ) : (
-                <>
-                  <Check className="w-4 h-4" />
-                  <span>💾 JSONを適用して自動マージ・保存</span>
-                </>
-              )}
-            </button>
-          )}
-        </div>
-      </section>
-
-      {/* 常設セクション: Gemini スタイリスト相談 */}
-      <section className="space-y-4 pt-6 border-t border-slate-800">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-base font-bold text-white flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-indigo-400" />
-            <span>💬 Gemini スタイリスト相談</span>
-          </h2>
-        </div>
-
-        <p className="text-xs text-slate-400 px-1 leading-relaxed">
-          現在のワードローブの相性・着用実績・奥様NG傾向をもとに、Geminiに買い足し候補の提案を依頼するプロンプトを生成します。
-        </p>
-
-        <div className="space-y-4">
-          {/* 1. ワードローブ買い足し相談 */}
-          <div className="p-4 bg-slate-900/90 border border-slate-800 rounded-2xl space-y-3 shadow-md">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-bold text-blue-300 flex items-center gap-2">
-                <ShoppingBag className="w-4 h-4 text-blue-400" />
-                <span>🛍️ ワードローブ買い足し相談</span>
-              </span>
-              <span className="text-[10px] text-slate-400 font-mono">
-                現在{activeItems.length}着（シャツ{shirts.length}・パンツ{pants.length}）
-              </span>
-            </div>
-
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              手持ちの服や相性の死角、着用実績をふまえ、ワードローブに最も合い活躍するアイテムの買い足し候補（色・形・理由）を Gemini に提案してもらうプロンプトです。
-            </p>
-
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-slate-300 flex items-center gap-1">
-                <FileText className="w-3.5 h-3.5 text-indigo-400" />
-                <span>相談したい条件・悩み（任意・1行）</span>
-              </label>
-              <input
-                type="text"
-                value={consultationMemo}
-                onChange={(e) => setConsultationMemo(e.target.value)}
-                placeholder="例: 出社用のパンツを増やしたい、S1に合う服が欲しい、夏物を探している 等（空欄でもOK）"
-                className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-
-            {activeWifeNgPairs.length > 0 && (
-              <div className="p-2.5 bg-rose-950/40 border border-rose-800/40 rounded-xl flex items-center gap-2 text-[11px] text-rose-300">
-                <ShieldCheck className="w-4 h-4 flex-shrink-0 text-rose-400" />
-                <span>
-                  登録済みの<strong>奥様NG（{activeWifeNgPairs.length}件）</strong>も注意喚起（おすすめ除外対象）としてプロンプトに含めます。
-                </span>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleCopyConsultationPrompt}
-              className={`w-full min-h-[44px] py-3 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-lg ${
-                copiedConsultPromptStatus === 'success'
-                  ? 'bg-emerald-600 text-white'
-                  : copiedConsultPromptStatus === 'error'
-                  ? 'bg-rose-600 text-white'
-                  : 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-900/40 active:scale-[0.98]'
-              }`}
-            >
-              {copiedConsultPromptStatus === 'success' ? (
-                <>
-                  <Check className="w-4 h-4" />
-                  <span>コピー完了！ Gemini に貼って相談してください</span>
-                </>
-              ) : copiedConsultPromptStatus === 'error' ? (
-                <>
-                  <AlertCircle className="w-4 h-4" />
-                  <span>コピーに失敗しました（もう一度お試しください）</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-4 h-4" />
-                  <span>📋 買い足し相談用プロンプトをコピー</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      </section>
+      {/* Step 1: Photo selection & draft storage */}
+      <PhotoDraftSection
+        registrationMode={registrationMode}
+        onModeSwitch={handleModeSwitch}
+        fileInputRef={fileInputRef}
+        onFileSelect={handleFileSelect}
+        isProcessingImage={isProcessingImage}
+        previewDataUrl={previewDataUrl}
+        onClearPhoto={handleClearPhoto}
+        isDraftRestored={isDraftRestored}
+        imageUploadStatus={imageUploadStatus}
+        nextShirtId={nextShirtId}
+        nextPantsId={nextPantsId}
+        failedDriveUploads={failedDriveUploads}
+        isRetryingDriveUploads={isRetryingDriveUploads}
+        onRetryDriveUploads={handleRetryDriveUploads}
+      />
+
+      {/* Step 2: Memo & Prompt Generation */}
+      <PromptGenerationSection
+        registrationMode={registrationMode}
+        items={mergedClosetData.items}
+        wifeNgPairs={wifeNgPairs}
+        activeWifeNgCount={activeWifeNgPairs.length}
+        nextShirtId={nextShirtId}
+        nextPantsId={nextPantsId}
+        optionalNote={optionalNote}
+        onChangeOptionalNote={setOptionalNote}
+      />
+
+      {/* Step 3: Apply JSON & Confirmation Panels */}
+      <JsonApplySection
+        registrationMode={registrationMode}
+        nextShirtId={nextShirtId}
+        nextPantsId={nextPantsId}
+        jsonInput={jsonInput}
+        onChangeJsonInput={setJsonInput}
+        jsonParseWarning={jsonParseWarning}
+        draftEditItem={draftEditItem}
+        draftCropBox={draftCropBox}
+        previewDataUrl={previewDataUrl}
+        normalizedPreviewUrl={normalizedPreviewUrl}
+        applySmartCrop={applySmartCrop}
+        onToggleSmartCrop={setApplySmartCrop}
+        onSwitchSingleCategory={handleSwitchCategory}
+        onUpdateSingleField={handleUpdateDraftField}
+        onUpdateSingleMeasurement={handleUpdateMeasurement}
+        isCategorySwitched={isCategorySwitched}
+        isApplyingSingle={isApplyingSingle}
+        onApplySingle={handleApplyJson}
+        draftBatchGarments={draftBatchGarments}
+        batchEvaluatedEntries={batchEvaluatedEntries}
+        batchIncludedCount={batchIncludedCount}
+        batchNormalizedPreviews={batchNormalizedPreviews}
+        batchSmartCropFlags={batchSmartCropFlags}
+        onToggleBatchInclude={(idx, checked) => {
+          const next = [...batchIncludedFlags];
+          next[idx] = checked;
+          setBatchIncludedFlags(next);
+        }}
+        onToggleBatchSmartCrop={(idx, checked) => {
+          const next = [...batchSmartCropFlags];
+          next[idx] = checked;
+          setBatchSmartCropFlags(next);
+        }}
+        onSwitchBatchCategory={handleSwitchBatchItemCategory}
+        onUpdateBatchField={handleUpdateBatchItemField}
+        onUpdateBatchMeasurement={handleUpdateBatchMeasurement}
+        isApplyingBatch={isApplyingBatch}
+        onApplyBatch={handleApplyBatchGarments}
+        failedDriveUploads={failedDriveUploads}
+        isRetryingDriveUploads={isRetryingDriveUploads}
+        onRetryDriveUploads={handleRetryDriveUploads}
+        importStatus={importStatus}
+      />
+
+      {/* Gemini Stylist Shopping Consultation */}
+      <ShoppingConsultationSection
+        items={mergedClosetData.items}
+        activeItemsCount={activeItems.length}
+        activeShirtsCount={shirts.length}
+        activePantsCount={pants.length}
+        wifeNgPairs={wifeNgPairs}
+        activeWifeNgCount={activeWifeNgPairs.length}
+        wearHistory={wearHistory}
+      />
     </div>
   );
 };

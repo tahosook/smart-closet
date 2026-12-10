@@ -25,7 +25,8 @@ import { FilterPillBar } from './FilterPillBar';
 import { ArchiveToggleButton, OuterwearToggleButton } from './GarmentActionButtons';
 import { TravelPlannerView } from './TravelPlannerView';
 import { ClosetGallerySection } from './ClosetGallerySection';
-import { copyTextToClipboard, type CopyFeedbackStatus } from '../utils/clipboard';
+import { useCopyFeedback } from '../hooks/useCopyFeedback';
+import { readFileAsText } from '../utils/fileReader';
 import {
   buildClosetBackupData,
   validateClosetBackupData,
@@ -52,7 +53,7 @@ export const ManageView: React.FC = () => {
   const [isBackupOpen, setIsBackupOpen] = useState(false);
   const [isRebuildOpen, setIsRebuildOpen] = useState(false);
   const [rebuildModalMode, setRebuildModalMode] = useState<RebuildMode>('quick');
-  const [copiedJsonStatus, setCopiedJsonStatus] = useState<CopyFeedbackStatus>('idle');
+  const { status: copiedJsonStatus, copy: copyJsonWithFeedback } = useCopyFeedback();
   const [backupJsonInput, setBackupJsonInput] = useState('');
   const [restoreStatus, setRestoreStatus] = useState<{
     type: 'success' | 'error';
@@ -93,11 +94,7 @@ export const ManageView: React.FC = () => {
       wearHistory,
       wifeNgPairs,
     });
-    const ok = await copyTextToClipboard(JSON.stringify(backupData, null, 2));
-    setCopiedJsonStatus(ok ? 'success' : 'error');
-    setTimeout(() => {
-      setCopiedJsonStatus('idle');
-    }, 3000);
+    await copyJsonWithFeedback(JSON.stringify(backupData, null, 2));
   };
 
   const restoreFromJsonText = (rawText: string) => {
@@ -164,17 +161,7 @@ export const ManageView: React.FC = () => {
     setRestoreStatus(null);
 
     try {
-      let text = '';
-      if (typeof file.text === 'function') {
-        text = await file.text();
-      } else {
-        text = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = () => reject(new Error('ファイルの読み込みに失敗しました'));
-          reader.readAsText(file, 'UTF-8');
-        });
-      }
+      const text = await readFileAsText(file);
       restoreFromJsonText(text);
     } catch (err) {
       console.error('Backup file read error:', err);

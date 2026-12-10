@@ -17,6 +17,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { useClosetStore } from '../hooks/useClosetStore';
+import { useCopyFeedback } from '../hooks/useCopyFeedback';
+import { readFileAsText } from '../utils/fileReader';
 import { ItemImage } from './ItemImage';
 import { getImageBlob } from '../utils/imageStore';
 import {
@@ -34,7 +36,6 @@ import {
   validateAndBuildRebuildDiffs,
   buildBatchRebuildFieldSelections,
 } from '../utils/wardrobeRebuild';
-import { copyTextToClipboard } from '../utils/clipboard';
 import {
   buildWardrobeRebuildPrompt,
   buildQuickRebuildPrompt,
@@ -86,7 +87,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
   // ----------------------------------------------------
   const [contactSheets, setContactSheets] = useState<RebuildContactSheetResult[]>([]);
   const [isGeneratingSheets, setIsGeneratingSheets] = useState(false);
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const { status: copyStatus, copy: copyPromptWithFeedback } = useCopyFeedback();
   const [rebuildJsonInput, setRebuildJsonInput] = useState('');
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
@@ -289,13 +290,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
   }, [rebuildMode, closetData.items, wifeNgPairs, contactSheets.length]);
 
   const handleCopyPrompt = async () => {
-    const ok = await copyTextToClipboard(generatedPrompt);
-    if (ok) {
-      setCopyStatus('success');
-      setTimeout(() => setCopyStatus('idle'), 3000);
-    } else {
-      setCopyStatus('error');
-    }
+    await copyPromptWithFeedback(generatedPrompt);
   };
 
   const processRebuildJsonText = (rawText: string) => {
@@ -331,17 +326,7 @@ export const WardrobeRebuildModal: React.FC<WardrobeRebuildModalProps> = ({
     setParseError(null);
 
     try {
-      let text = '';
-      if (typeof file.text === 'function') {
-        text = await file.text();
-      } else {
-        text = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = () => reject(new Error('ファイルの読み込みに失敗しました'));
-          reader.readAsText(file, 'UTF-8');
-        });
-      }
+      const text = await readFileAsText(file);
 
       if (!text || !text.trim()) {
         setParseError(
