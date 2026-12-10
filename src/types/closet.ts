@@ -392,9 +392,6 @@ export type {
   ParsedSyncInput,
   FailedDriveUploadItem,
   RetryUploadResult,
-  ShoppingConsultationPromptInput,
-  QuickRebuildPromptInput,
-  RebuildPromptInput,
 } from '../utils/closetDomain';
 export {
   FAILED_DRIVE_UPLOADS_STORAGE_KEY,
@@ -402,14 +399,25 @@ export {
   saveFailedDriveUploadsToStorage,
   loadFailedDriveUploadsFromStorage,
   processDriveRetryUploads,
-  buildShoppingConsultationPrompt,
-  buildQuickRebuildPrompt,
-  buildWardrobeRebuildPrompt,
   buildBatchRebuildFieldSelections,
   formatGarmentMeasurements,
   areMeasurementsEqual,
   setShirtOuterwear,
 } from '../utils/closetDomain';
+export type {
+  SingleRegistrationPromptInput,
+  BatchRegistrationPromptInput,
+  ShoppingConsultationPromptInput,
+  QuickRebuildPromptInput,
+  RebuildPromptInput,
+} from '../utils/prompts';
+export {
+  buildSingleRegistrationPrompt,
+  buildBatchRegistrationPrompt,
+  buildShoppingConsultationPrompt,
+  buildQuickRebuildPrompt,
+  buildWardrobeRebuildPrompt,
+} from '../utils/prompts';
 
 /**
  * まとめ撮り1着分の下書きペイロード型（SingleItem + 個別cropBox）

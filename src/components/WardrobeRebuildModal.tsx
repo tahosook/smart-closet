@@ -28,13 +28,15 @@ import {
 import {
   detectDuplicateGarmentGroups,
   previewDuplicateMerge,
-  buildWardrobeRebuildPrompt,
-  buildQuickRebuildPrompt,
   validateAndBuildRebuildDiffs,
   copyTextToClipboard,
   buildBatchRebuildFieldSelections,
   formatGarmentMeasurements,
 } from '../utils/closetDomain';
+import {
+  buildWardrobeRebuildPrompt,
+  buildQuickRebuildPrompt,
+} from '../utils/prompts';
 import type {
   DuplicateGroupCandidate,
   DuplicateMergeSelection,

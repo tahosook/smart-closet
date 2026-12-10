@@ -3,10 +3,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { copyTextToClipboard } from '../../src/utils/closetDomain.ts';
 import {
+  STYLIST_PERSONA_HEADER,
+  SHARED_STYLING_CORE_RULES,
+  OUTERWEAR_CLASSIFICATION_GUIDE,
+  buildSingleRegistrationPrompt,
+  buildBatchRegistrationPrompt,
   buildShoppingConsultationPrompt,
-  copyTextToClipboard,
-} from '../../src/utils/closetDomain.ts';
+  buildQuickRebuildPrompt,
+  buildWardrobeRebuildPrompt,
+} from '../../src/utils/prompts.ts';
 import {
   validateDocLinksAndPaths,
   collectDocFilesToVerify,
@@ -267,6 +274,103 @@ describe('Shopping Consultation Prompt, Clipboard & Repo Validator Guards', () =
     });
     assert.ok(promptMeasurements.includes('実寸: [着丈72cm, 身幅54cm]'));
     assert.ok(promptMeasurements.includes('実寸: [ウエスト82cm, 股下72cm]'));
+  });
+
+  test('Single & Batch registration prompts + unified SSOT rules across all 5 prompts', () => {
+    const rawClosetJson = getClosetFixture();
+    const itemsWithArchived = rawClosetJson.items.map((it) =>
+      it.id === 'S9' || it.id === 'P15' ? { ...it, archived: true } : it
+    );
+    const wifeNgs = [
+      { shirtId: 'S1', pantsId: 'P8', reason: '上下濃紺', createdAt: '2026-12-01T00:00:00.000Z' },
+      { shirtId: 'S9', pantsId: 'P1', reason: 'アーカイブ済みNG', createdAt: '2026-12-01T00:00:00.000Z' },
+    ];
+
+    // 1. Single registration prompt (auto mode)
+    const singleAuto = buildSingleRegistrationPrompt({
+      items: itemsWithArchived,
+      wifeNgPairs: wifeNgs,
+      optionalNote: '春向けの仕事用',
+    });
+    assert.ok(singleAuto.includes(STYLIST_PERSONA_HEADER));
+    assert.ok(singleAuto.includes(SHARED_STYLING_CORE_RULES));
+    assert.ok(singleAuto.includes(OUTERWEAR_CLASSIFICATION_GUIDE));
+    assert.ok(singleAuto.includes('bodyLength') && singleAuto.includes('waist'));
+    assert.ok(singleAuto.includes('"id": "S10"') && singleAuto.includes('/images/S10.jpg'));
+    assert.ok(singleAuto.includes('"id": "P16"') && singleAuto.includes('/images/P16.jpg'));
+    assert.ok(singleAuto.includes('春向けの仕事用'));
+    assert.ok(singleAuto.includes('S1 × P8: 上下濃紺'));
+    assert.equal(singleAuto.includes('S9 × P1'), false, 'Archived item wife NG must be excluded');
+    assert.equal(singleAuto.includes('[S9]'), false, 'Archived shirt S9 must be excluded');
+    assert.equal(singleAuto.includes('[P15]'), false, 'Archived pants P15 must be excluded');
+
+    // No hardcoded initial-24 rule IDs remaining in styling principles
+    const stylingSection = singleAuto.split('### 判定・スタイリング絶対原則')[1].split('### 出力スキーマ厳密制約')[0];
+    assert.equal(stylingSection.includes('P1/P5/P6/P8/P11'), false);
+    assert.equal(stylingSection.includes('P4/P7/P15'), false);
+    assert.equal(stylingSection.includes('S5/S6/S9'), false);
+    assert.equal(stylingSection.includes('P2/P4/P13/P14/P15'), false);
+    assert.ok(stylingSection.includes('生成り・ベージュ・白'));
+
+    // 2. Single registration prompt (manual overrides)
+    const singleManual = buildSingleRegistrationPrompt({
+      items: rawClosetJson.items,
+      wifeNgPairs: [],
+      manualCategory: 'shirt',
+      manualItemName: '濃紺オックスフォードBDシャツ',
+      manualSleeve: '長袖・通年',
+      manualIsOuterwear: 'outerwear',
+    });
+    assert.ok(singleManual.includes('必ず "shirt"（シャツ）として判定'));
+    assert.ok(singleManual.includes('アイテム名指定: "濃紺オックスフォードBDシャツ"'));
+    assert.ok(singleManual.includes('季節・袖丈指定: "長袖・通年"'));
+    assert.ok(singleManual.includes('必ず "isOuterwear": true'));
+
+    // Pants category ignores stale shirt outerwear flag
+    const singlePantsWithStaleOuterwear = buildSingleRegistrationPrompt({
+      items: rawClosetJson.items,
+      wifeNgPairs: [],
+      manualCategory: 'pants',
+      manualIsOuterwear: 'outerwear',
+    });
+    assert.ok(singlePantsWithStaleOuterwear.includes('必ず "pants"（パンツ）として判定'));
+    assert.equal(
+      singlePantsWithStaleOuterwear.includes('必ず "isOuterwear": true'),
+      false,
+      'Pants mode must not emit shirt outerwear override instruction'
+    );
+
+    // 3. Batch registration prompt
+    const batchPrompt = buildBatchRegistrationPrompt({
+      items: itemsWithArchived,
+      wifeNgPairs: wifeNgs,
+      optionalNote: 'まとめ撮りテスト',
+    });
+    assert.ok(batchPrompt.includes(STYLIST_PERSONA_HEADER));
+    assert.ok(batchPrompt.includes(SHARED_STYLING_CORE_RULES));
+    assert.ok(batchPrompt.includes(OUTERWEAR_CLASSIFICATION_GUIDE));
+    assert.ok(batchPrompt.includes('bodyLength') && batchPrompt.includes('waist'));
+    assert.ok(batchPrompt.includes('まとめ撮り一括登録用JSON'));
+    assert.ok(batchPrompt.includes('"garments": ['));
+    assert.ok(batchPrompt.includes('バッチ内の服同士の相性は含めず、現存する相手カテゴリの服'));
+    assert.ok(batchPrompt.includes('まとめ撮りテスト'));
+    assert.ok(batchPrompt.includes('S1 × P8: 上下濃紺'));
+    assert.equal(batchPrompt.includes('S9 × P1'), false);
+    assert.equal(batchPrompt.includes('[S9]'), false);
+    assert.equal(batchPrompt.includes('[P15]'), false);
+
+    // 4. All 5 prompts share the canonical persona & core styling rules
+    const allPrompts = [
+      singleAuto,
+      batchPrompt,
+      buildShoppingConsultationPrompt({ items: rawClosetJson.items, wifeNgPairs: [] }),
+      buildQuickRebuildPrompt({ items: rawClosetJson.items, wifeNgPairs: [] }),
+      buildWardrobeRebuildPrompt({ items: rawClosetJson.items, contactSheetsCount: 2, wifeNgPairs: [] }),
+    ];
+    for (const promptText of allPrompts) {
+      assert.ok(promptText.includes(STYLIST_PERSONA_HEADER), 'Every prompt must share STYLIST_PERSONA_HEADER');
+      assert.ok(promptText.includes(SHARED_STYLING_CORE_RULES), 'Every prompt must share SHARED_STYLING_CORE_RULES');
+    }
   });
 
   test('TC 30: copyTextToClipboard pure logic', async () => {
