@@ -3,17 +3,17 @@ import { Images, Archive, Check } from 'lucide-react';
 import {
   ClosetItem,
   GalleryCategoryFilter,
-  GALLERY_CATEGORY_FILTER_OPTIONS,
 } from '../types/closet';
 import { useClosetStore } from '../hooks/useClosetStore';
 import { ItemImage } from './ItemImage';
 import { FilterPillBar } from './FilterPillBar';
 import { FullscreenPhotoViewer } from './FullscreenPhotoViewer';
 import {
+  GALLERY_CATEGORY_FILTER_OPTIONS,
   filterAndSortGalleryItems,
   computeWearCountMap,
   resolveNextGalleryViewerItemId,
-} from '../utils/closetDomain';
+} from '../utils/wardrobeStats';
 
 export const ClosetGallerySection: React.FC = () => {
   const {

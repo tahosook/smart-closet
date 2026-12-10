@@ -36,7 +36,7 @@ import {
   FetchImagesResponse,
   DriveImageFileInfo,
 } from '../types/closet';
-import { copyTextToClipboard, CopyFeedbackStatus } from '../utils/closetDomain';
+import { copyTextToClipboard, type CopyFeedbackStatus } from '../utils/clipboard';
 import GAS_SCRIPT_TEMPLATE from '../../gas/Code.gs?raw';
 
 interface GasSyncModalProps {

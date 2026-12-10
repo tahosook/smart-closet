@@ -19,12 +19,14 @@ import {
   ClosetItem,
   GarmentMeasurements,
   SleeveCategory,
+} from '../types/closet';
+import {
   selectRecommendedShirtsForToday,
   getAvailableOuterwearsForTop,
   getYesterdayWornOuterwearIds,
   shouldAutoOpenOuterwearPicker,
   resolveTodayTopSelection,
-} from '../types/closet';
+} from '../utils/recommendations';
 import { useClosetStore } from '../hooks/useClosetStore';
 import { WeatherWidget, WeatherData } from './WeatherWidget';
 import { ItemImage } from './ItemImage';

@@ -251,7 +251,7 @@
 | **`GetImageSyncPlan*` / `FetchImages*`** | Google ドライブ画像同期（Phase 1〜2）の差分プラン策定・分割取得インターフェース（Issue #4: neededItemIds 分のファイル情報引渡しによるフォルダ再走査回避対応）。 |
 | **`UploadImageRequest` / `Response`** | 新規服追加時の端末下書き写真から Google ドライブへの直接自動アップロード用インターフェース。 |
 | **`ItemCompatibilityStats` / `WardrobeAnalysisResult`** | 相性マトリクス画面（Tab 3）におけるワードローブ健全性サマリーおよびボトルネック判定データ構造。 |
-| **`FilterOption` / `*Filter`** | 管理写真一覧・相性マトリクス・ワードローブ整理の統一フィルター型定義（`closetDomain.ts` が唯一の正本。朝モードの2択ピルは PR #52 で撤去済み）。 |
+| **`FilterOption` / `*Filter`** | 管理写真一覧・相性マトリクス・ワードローブ整理の統一フィルター型定義（[`src/types/closet.ts`](../src/types/closet.ts) が型定義の唯一の正本、オプション配列定数は `src/utils/wardrobeStats.ts`。朝モードの2択ピルは PR #52 で撤去済み）。 |
 | **`BootstrapConfigResponse`** | Cloudflare Pages Functions (`/api/bootstrap-config`) からのゼロ入力設定配布インターフェース。 |
 
 ---

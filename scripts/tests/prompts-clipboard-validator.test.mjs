@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyTextToClipboard } from '../../src/utils/closetDomain.ts';
+import { copyTextToClipboard } from '../../src/utils/clipboard.ts';
 import {
   STYLIST_PERSONA_HEADER,
   SHARED_STYLING_CORE_RULES,

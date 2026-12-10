@@ -25,14 +25,16 @@ import {
   downloadBlobAsFile,
   RebuildContactSheetResult,
 } from '../utils/imageProcessor';
+import { formatGarmentMeasurements } from '../utils/garmentColors';
 import {
   detectDuplicateGarmentGroups,
   previewDuplicateMerge,
+} from '../utils/duplicateMerge';
+import {
   validateAndBuildRebuildDiffs,
-  copyTextToClipboard,
   buildBatchRebuildFieldSelections,
-  formatGarmentMeasurements,
-} from '../utils/closetDomain';
+} from '../utils/wardrobeRebuild';
+import { copyTextToClipboard } from '../utils/clipboard';
 import {
   buildWardrobeRebuildPrompt,
   buildQuickRebuildPrompt,

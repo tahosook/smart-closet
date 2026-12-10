@@ -28,26 +28,29 @@ import {
   GarmentMeasurements,
   GarmentCropBox,
   BatchGarmentDraftItem,
-  MAX_BATCH_GARMENTS,
   FailedDriveUploadItem,
-  saveFailedDriveUploadsToStorage,
-  loadFailedDriveUploadsFromStorage,
-  processDriveRetryUploads,
 } from '../types/closet';
 import {
-  getNextSequentialId,
-  switchDraftItemCategory,
   GARMENT_COLOR_PALETTE,
   isValidGarmentColor,
   normalizeCropBox,
   validateGarmentMeasurements,
+} from '../utils/garmentColors';
+import { parseSyncInputJson } from '../utils/closetValidation';
+import {
+  MAX_BATCH_GARMENTS,
+  getNextSequentialId,
+  switchDraftItemCategory,
   assignSequentialIdsForBatch,
   validateSingleClosetItem,
-  parseSyncInputJson,
+} from '../utils/garmentRegistration';
+import {
+  saveFailedDriveUploadsToStorage,
+  loadFailedDriveUploadsFromStorage,
+  processDriveRetryUploads,
   mergeFailedDriveUploads,
-  copyTextToClipboard,
-  CopyFeedbackStatus,
-} from '../utils/closetDomain';
+} from '../utils/driveRetry';
+import { copyTextToClipboard, type CopyFeedbackStatus } from '../utils/clipboard';
 import {
   buildSingleRegistrationPrompt,
   buildBatchRegistrationPrompt,

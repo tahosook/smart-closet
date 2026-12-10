@@ -2,32 +2,40 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateClosetDataSchema,
-  getNextSequentialId,
-  validateSingleClosetItem,
-  mergeSingleItemIntoClosetData,
-  analyzeWardrobeStats,
-  switchDraftItemCategory,
+  parseSyncInputJson,
+} from '../../src/utils/closetValidation.ts';
+import {
   GARMENT_COLOR_ANCHOR_GUIDE,
   isValidGarmentColor,
   inferGarmentColor,
   validateGarmentMeasurements,
   normalizeCropBox,
-  MAX_BATCH_GARMENTS,
   appendUnconfirmedColorNote,
+} from '../../src/utils/garmentColors.ts';
+import {
+  getNextSequentialId,
+  validateSingleClosetItem,
+  mergeSingleItemIntoClosetData,
+  switchDraftItemCategory,
+  MAX_BATCH_GARMENTS,
   sanitizeDraftPeerReferences,
   assignSequentialIdsForBatch,
   validateAndMergeBatchGarments,
-  parseSyncInputJson,
+} from '../../src/utils/garmentRegistration.ts';
+import { analyzeWardrobeStats } from '../../src/utils/wardrobeStats.ts';
+import {
   FAILED_DRIVE_UPLOADS_STORAGE_KEY,
   parseFailedDriveUploads,
   saveFailedDriveUploadsToStorage,
   loadFailedDriveUploadsFromStorage,
   mergeFailedDriveUploads,
   processDriveRetryUploads,
+} from '../../src/utils/driveRetry.ts';
+import {
   computeHammingDistance,
   previewDuplicateMerge,
   executeDuplicateMerge,
-} from '../../src/utils/closetDomain.ts';
+} from '../../src/utils/duplicateMerge.ts';
 import {
   calculateCropAndPlacement,
   cropAndNormalizeGarmentImage,

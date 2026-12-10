@@ -6,44 +6,7 @@ import type {
   DeleteImagesResponse,
   ClosetItem,
 } from '../types/closet';
-
-function normalizeCropBoxInternal(val: unknown): GarmentCropBox | undefined {
-  if (!val || typeof val !== 'object') return undefined;
-  const box = val as Partial<GarmentCropBox>;
-  const { ymin, xmin, ymax, xmax } = box;
-
-  if (
-    typeof ymin !== 'number' ||
-    typeof xmin !== 'number' ||
-    typeof ymax !== 'number' ||
-    typeof xmax !== 'number' ||
-    !Number.isFinite(ymin) ||
-    !Number.isFinite(xmin) ||
-    !Number.isFinite(ymax) ||
-    !Number.isFinite(xmax)
-  ) {
-    return undefined;
-  }
-
-  const clampedYmin = Math.max(0, Math.min(1000, Math.round(ymin)));
-  const clampedXmin = Math.max(0, Math.min(1000, Math.round(xmin)));
-  const clampedYmax = Math.max(0, Math.min(1000, Math.round(ymax)));
-  const clampedXmax = Math.max(0, Math.min(1000, Math.round(xmax)));
-
-  const width = clampedXmax - clampedXmin;
-  const height = clampedYmax - clampedYmin;
-
-  if (width < 50 || height < 50 || width * height < 25000) {
-    return undefined;
-  }
-
-  return {
-    ymin: clampedYmin,
-    xmin: clampedXmin,
-    ymax: clampedYmax,
-    xmax: clampedXmax,
-  };
-}
+import { normalizeCropBox } from './garmentColors';
 
 /**
  * 登録写真の標準キャンバス仕様 (縦長 3:4、900×1200px)
@@ -82,7 +45,7 @@ export function calculateCropAndPlacement(
   const safeImgW = Math.max(1, imgWidth);
   const safeImgH = Math.max(1, imgHeight);
 
-  const normalized = normalizeCropBoxInternal(cropBox);
+  const normalized = normalizeCropBox(cropBox);
 
   if (normalized) {
     const boxW = normalized.xmax - normalized.xmin;

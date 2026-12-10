@@ -8,10 +8,10 @@ import {
   GARMENT_COLOR_PALETTE,
   GARMENT_COLOR_ANCHOR_GUIDE,
   formatGarmentMeasurements,
-  checkIsNgPair,
-  getTodayDateString,
-  getNextSequentialId,
-} from './closetDomain';
+} from './garmentColors';
+import { getNextSequentialId } from './garmentRegistration';
+import { checkIsNgPair, getTodayDateString } from './recommendations';
+import { computeWearCountMap } from './wardrobeStats';
 
 // ============================================================================
 // 共通ペルソナ・スタイリング原則・A4実寸・羽織り分類定数（全プロンプトの単一正本）
@@ -655,18 +655,7 @@ export function buildShoppingConsultationPrompt(
   const seasonContext = getConsultationSeasonContext(effectiveTodayStr);
   const wearHistoryPeriodSummary = summarizeWearHistoryPeriod(wearHistory);
 
-  const wearCountMap = new Map<string, number>();
-  for (const record of wearHistory) {
-    if (record.shirtId) {
-      wearCountMap.set(record.shirtId, (wearCountMap.get(record.shirtId) || 0) + 1);
-    }
-    if (record.pantsId) {
-      wearCountMap.set(record.pantsId, (wearCountMap.get(record.pantsId) || 0) + 1);
-    }
-    if (record.outerwearId && record.outerwearId !== record.shirtId) {
-      wearCountMap.set(record.outerwearId, (wearCountMap.get(record.outerwearId) || 0) + 1);
-    }
-  }
+  const wearCountMap = computeWearCountMap(wearHistory);
 
   const activeShirts = items.filter((item) => item.category === 'shirt' && !item.archived);
   const activePants = items.filter((item) => item.category === 'pants' && !item.archived);
@@ -678,23 +667,8 @@ export function buildShoppingConsultationPrompt(
   const activePantsIdSet = new Set(activePants.map((p) => p.id));
 
   const formatMeasurementsSummary = (item: ClosetItem): string => {
-    if (!item.measurements) return '';
-    const m = item.measurements;
-    if (item.category === 'shirt') {
-      const parts: string[] = [];
-      if (m.bodyLength !== undefined) parts.push(`着丈${m.bodyLength}cm`);
-      if (m.chestWidth !== undefined) parts.push(`身幅${m.chestWidth}cm`);
-      if (m.shoulderWidth !== undefined) parts.push(`肩幅${m.shoulderWidth}cm`);
-      if (m.sleeveLength !== undefined) parts.push(`袖丈${m.sleeveLength}cm`);
-      return parts.length > 0 ? `、実寸: [${parts.join(', ')}]` : '';
-    } else {
-      const parts: string[] = [];
-      if (m.waist !== undefined) parts.push(`ウエスト${m.waist}cm`);
-      if (m.inseam !== undefined) parts.push(`股下${m.inseam}cm`);
-      if (m.totalLength !== undefined) parts.push(`総丈${m.totalLength}cm`);
-      if (m.hemWidth !== undefined) parts.push(`裾幅${m.hemWidth}cm`);
-      return parts.length > 0 ? `、実寸: [${parts.join(', ')}]` : '';
-    }
+    const formatted = formatGarmentMeasurements(item.measurements, item.category, ', ', '');
+    return formatted ? `、実寸: [${formatted}]` : '';
   };
 
   const formatActiveItem = (item: ClosetItem): string => {
