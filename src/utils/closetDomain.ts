@@ -2477,7 +2477,6 @@ function buildConsultationSummarySection(params: {
   activeSingleShirts: ClosetItem[];
   activeOuterwearShirts: ClosetItem[];
   activePants: ClosetItem[];
-  archivedItems: ClosetItem[];
   activeWifeNgPairs: WifeNgPair[];
   wearHistoryPeriodSummary: string;
 }): string {
@@ -2486,7 +2485,6 @@ function buildConsultationSummarySection(params: {
     activeSingleShirts,
     activeOuterwearShirts,
     activePants,
-    archivedItems,
     activeWifeNgPairs,
     wearHistoryPeriodSummary,
   } = params;
@@ -2496,9 +2494,6 @@ function buildConsultationSummarySection(params: {
   const officeSecondaryPants = activePants.filter((p) => p.dressScore >= 3.0 && p.dressScore < 3.5);
   const officeExcludedPants = activePants.filter((p) => p.dressScore < 3.0);
   const officeEligiblePants = activePants.filter((p) => p.dressScore >= 3.0);
-
-  const archivedShirtsCount = archivedItems.filter((i) => i.category === 'shirt').length;
-  const archivedPantsCount = archivedItems.filter((i) => i.category === 'pants').length;
 
   const activeItemMap = new Map<string, ClosetItem>();
   for (const s of activeShirts) activeItemMap.set(s.id, s);
@@ -2598,7 +2593,7 @@ function buildConsultationSummarySection(params: {
 - **構成 ＆ ドレス度区分**:
   - 現役トップス: 全${activeShirts.length}着（1枚もの ${activeSingleShirts.length}着 / 羽織り ${activeOuterwearShirts.length}着、うちドレス度3.0以上 ${activeTopsDress3PlusCount}着）
   - 現役パンツ: 全${activePants.length}本（出社優先[ドレス度3.5以上] ${officePriorityPants.length}本 / 出社可・次点[3.0以上3.5未満] ${officeSecondaryPants.length}本 / 出社除外[3.0未満] ${officeExcludedPants.length}本）
-  - 片付けた服: 全${archivedItems.length}着（シャツ ${archivedShirtsCount}着 / パンツ ${archivedPantsCount}本） ／ 登録済み奥様NG（現役同士）: ${activeWifeNgPairs.length}件
+  - 登録済み奥様NG（現役同士）: ${activeWifeNgPairs.length}件
   - 着用履歴の集計期間: ${wearHistoryPeriodSummary}
     ※着用回数は上記集計期間内の記録のみです。「着用回数が少ない＝不要・相性が悪い」とは判断せず、季節外れや新規登録などの要因を考慮してください。
 - **色分布（現役・13色パレット別）**:
@@ -2616,7 +2611,7 @@ function buildConsultationSummarySection(params: {
  * - 着用履歴の集計期間を算出し、「少ない＝不要」と誤認しない注意喚起を含める
  * - 現役ワードローブの事前集計サマリ（構成・色分布・袖丈分布・相棒不足/NG集中アイテム）を冒頭側に差し込む
  * - 着用中アイテム（!archived）を主データとして属性・相性・着用回数・実寸を埋め込む（相性IDは両方向維持）
- * - 片付けた服（archived）は相談のベースには含めず別枠で記載し、「出す」提案や重複購入防止に活用できるようにする
+ * - 片付けた服（archived）は相談対象外として一覧・集計サマリ・相性行・奥様NGのいずれにも含めない
  * - 奥様NG・個別NGは着用禁止ではなく「通常の提案では推薦しない対象」として、判断の優先順位とともに明示する
  * - 人間が読みやすい対話形式（自然言語・初回2〜3案＋逆質問・買い足し不要の許容・ID幻覚対策）での回答を指示する
  */
@@ -2650,10 +2645,9 @@ export function buildShoppingConsultationPrompt(
     }
   }
 
-  // 2. 着用中アイテムと片付けた服を分離
+  // 2. 現役アイテムのみ抽出（片付けた服 archived: true は対象外として除外）
   const activeShirts = items.filter((item) => item.category === 'shirt' && !item.archived);
   const activePants = items.filter((item) => item.category === 'pants' && !item.archived);
-  const archivedItems = items.filter((item) => Boolean(item.archived));
 
   const activeOuterwearShirts = activeShirts.filter((s) => Boolean(s.isOuterwear));
   const activeSingleShirts = activeShirts.filter((s) => !s.isOuterwear);
@@ -2725,35 +2719,22 @@ export function buildShoppingConsultationPrompt(
           .join('\n')
       : 'なし';
 
-  // 4. 片付けた服のフォーマット
-  const archivedList =
-    archivedItems.length > 0
-      ? archivedItems
-          .map((item) => {
-            const wearCount = wearCountMap.get(item.id) || 0;
-            const catName = item.category === 'shirt' ? (item.isOuterwear ? 'シャツ・羽織り' : 'シャツ・1枚もの') : 'パンツ';
-            return `- [${item.id}] ${item.name}（${catName}、色: ${item.color ?? '未確定'}、${item.seasonSleeve}、ドレス度${item.dressScore}、快適度${item.comfortScore}、過去着用回数: ${wearCount}回）: ${item.notes || 'メモなし'}`;
-          })
-          .join('\n')
-      : 'なし';
-
   const userMemoSection = userMemo.trim()
     ? userMemo.trim()
-    : '特になし（現在のワードローブの相性・着用状況から、おすすめの買い足し候補や片付けた服の活用を提案してください）';
+    : '特になし（現在のワードローブの相性・着用状況から、おすすめの買い足し候補を提案してください）';
 
   const summarySection = buildConsultationSummarySection({
     activeShirts,
     activeSingleShirts,
     activeOuterwearShirts,
     activePants,
-    archivedItems,
     activeWifeNgPairs,
     wearHistoryPeriodSummary,
   });
 
   return `あなたは40代後半男性（オフィス出社・リモートワーク併用）専属のプロスタイリストAIです。
 以下は現在の私のクローゼット（スマートクローゼット）に登録されている服の全データです。
-私のワードローブの組み合わせ相性・着用回数・奥様NG情報・片付けている服を把握したうえで、新しく買い足すべき服について【対話形式】で相談に乗ってください。
+私のワードローブの組み合わせ相性・着用回数・奥様NG情報を把握したうえで、新しく買い足すべき服について【対話形式】で相談に乗ってください。
 ※JSONコードではなく、人間が読みやすい自然言語の対話形式でアドバイスしてください。
 
 ### 相談者のプロフィール＆利用環境
@@ -2782,10 +2763,6 @@ ${activePantsList}
 ※過去に奥様から実際にダメ出しされた組み合わせです。通常の提案ではこのペアを推薦しないでください（ただし、それぞれの服自体の着用や別アイテムとの組み合わせを禁止するものではありません）。
 ${wifeNgList}
 
-### 【参考・別枠】現在片付けている服（全${archivedItems.length}着）
-※片付けた服は現在の着用ローテーション（主データ）には含めていません。
-${archivedList}
-
 ### スタイリング絶対原則（奥様ダメ出し回避ルール）
 1. **同系色・近似トーンの禁止**: 濃紺・インディゴ同士は絶対NG。他の同系色・近似トーンも原則として避ける（個別NGに従う）。
 2. **淡青×青デニムの禁止**: サックス（淡青）にブルーデニム（ブルー）を合わせると全身が水色で繋がり休日のおじさん感が出るためNG。
@@ -2811,16 +2788,13 @@ ${archivedList}
    - 優先して買い足すべきアイテムのカテゴリ、色、素材感、シルエット、仕様の目安（出社用途はドレス度3.5以上を狙うこと）。
    - それを導入することで、手持ちのどの服と新しくコーデが組めるようになるか（特に相棒が不足している服の救済）。
    - 逆に避けるべきアイテム（手持ち服とNG衝突しやすい色・柄・素材など）。
-   - **買い足し不要の許容**: 現在の手持ち服や片付けている服の活用で十分に回せると判断した場合は、無理に購入を勧めず「今は買い足し不要」という結論を出しても構いません。
-2. **片付けた服の活用提案（重要）**:
-   - 新しく購入しなくても、現在片付けている服の中に適したものがある場合は、「新しく買うより、片付けている [ID] 〇〇 を出す方がよい」と提案してください。
-   - また、片付けている服とほぼ同一のアイテムを重複して買い足し提案することは避けてください。
-3. **対話の進め方**:
+   - **買い足し不要の許容**: 現在の現役の手持ち服だけで十分に回せると判断した場合は、無理に購入を勧めず「今は買い足し不要」という結論を出しても構いません。
+2. **対話の進め方**:
    - **ユーザーメモ最優先**: 「相談したい条件・悩み（ユーザーメモ）」に具体的な要望がある場合は、最優先でそのテーマに沿って回答してください。
-   - **初回は2〜3案に絞る**: 初回の提案では優先度の高い2〜3案（買い足し不要・片付けた服の活用案を含む）に絞り、要点を簡潔に伝えてください。
+   - **初回は2〜3案に絞る**: 初回の提案では優先度の高い2〜3案（買い足し不要の結論を含む）に絞り、要点を簡潔に伝えてください。
    - **逆質問を添える**: 初回回答の末尾に、次の対話で条件を詰めるための逆質問を2〜3点（予算感、重視する季節やシーン、シルエットや手入れの好みなど）添えてください。
-4. **正確性・ハルシネーション防止ルール**:
-   - **実在IDのみ使用**: 言及する手持ち服・片付けた服は、このプロンプト内に記載されているIDと情報のみを使ってください。存在しないIDや未記載の属性を推測・捏造しないでください。
+3. **正確性・ハルシネーション防止ルール**:
+   - **実在IDのみ使用**: 言及する手持ち服は、このプロンプト内に記載されているIDと情報のみを使ってください。存在しないIDや未記載の属性を推測・捏造しないでください。
    - **不確かな情報の明示**: データから読み取れない点（生地の厚み・未設定の実寸・未確定色・実際の着用感など）は断定せず、不明または要確認である旨を明記してください。
    - **ブランド名・価格の抑制**: ユーザーから明示的に求められるまで、特定のブランド名・商品名・価格帯は提示しないでください。`;
 }

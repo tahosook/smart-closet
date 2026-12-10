@@ -4670,9 +4670,11 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   assert.ok(promptWithHistory.includes('通常の提案ではこのペアを推薦しないでください'));
   assert.ok(promptWithHistory.includes('服自体の着用や他アイテムとの活用を禁止するものではありません'));
 
-  // (e) 片付けた服が0着の場合
-  assert.ok(promptWithHistory.includes('【参考・別枠】現在片付けている服（全0着）'));
-  assert.ok(promptWithHistory.includes('なし'));
+  // (e) 片付けた服セクションやサマリ内の片付けた服着数・活用指示が含まれないこと
+  assert.equal(promptWithHistory.includes('【参考・別枠】'), false, 'Archived section must not be included');
+  assert.equal(promptWithHistory.includes('片付けた服:'), false, 'Archived count must not be in summary');
+  assert.equal(promptWithHistory.includes('片付けた服の活用'), false, 'Archived reuse suggestion must not be included');
+  assert.ok(promptWithHistory.includes('登録済み奥様NG（現役同士）: 2件'));
 
   // (f) 項目2〜8の必須ルール・指針・不変事項の検証
   // 項目2: 手持ち3段階・トップス3.0以上・買い足し3.5以上
@@ -4691,20 +4693,24 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   const idxAi = prioritySection.indexOf('AI判断');
   assert.ok(idxWife >= 0 && idxWife < idxRules && idxRules < idxItemNg && idxItemNg < idxRec && idxRec < idxAi, 'Judgment priority order must be strictly ordered');
 
-  // 項目5: 買い足し不要の許容
-  assert.ok(promptWithHistory.includes('今は買い足し不要'));
+  // 項目5: 買い足し不要の許容（現役の手持ち服だけで判断）
+  assert.ok(promptWithHistory.includes('現在の現役の手持ち服だけで十分に回せると判断した場合は、無理に購入を勧めず「今は買い足し不要」という結論を出しても構いません'));
 
   // 項目6: 着用回数の集計期間と「少ない＝不要」防止注意
   assert.ok(promptWithHistory.includes('2026-10-30 〜 2026-11-01（記録3件：出社3件 / リモート・外出0件）'));
   assert.ok(promptWithHistory.includes('着用回数が少ない＝不要'));
 
   // 項目7: 対話の進め方（ユーザーメモ最優先・初回2〜3案・逆質問）
+  assert.ok(promptWithHistory.includes('2. **対話の進め方**:'));
   assert.ok(promptWithHistory.includes('ユーザーメモ最優先'));
   assert.ok(promptWithHistory.includes('初回は2〜3案に絞る'));
+  assert.ok(promptWithHistory.includes('優先度の高い2〜3案（買い足し不要の結論を含む）に絞り'));
   assert.ok(promptWithHistory.includes('逆質問を添える'));
 
   // 項目8: ID幻覚対策・不確かさ明記・ブランド価格抑制
+  assert.ok(promptWithHistory.includes('3. **正確性・ハルシネーション防止ルール**:'));
   assert.ok(promptWithHistory.includes('実在IDのみ使用'));
+  assert.ok(promptWithHistory.includes('言及する手持ち服は、このプロンプト内に記載されているIDと情報のみを使ってください'));
   assert.ok(promptWithHistory.includes('不確かな情報の明示'));
   assert.ok(promptWithHistory.includes('ブランド名・価格の抑制'));
 
@@ -4855,7 +4861,7 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
     'Office pants bottleneck counts and NG-rate denominator must use only single-layer tops with dressScore >= 3.0'
   );
 
-  // 2. 片付けた服（archived: true）の分離と「出す」提案指示の検証
+  // 2. 片付けた服（archived: true）のプロンプト全体からの完全除外検証
   const itemsWithArchived = rawClosetJson.items.map((item) => {
     if (item.id === 'P12') {
       return { ...item, archived: true };
@@ -4886,23 +4892,29 @@ function createGasEnvironment(initialToken = 'test-secret-token-123', lockOption
   // P3 の NG相手は元々 S8 だが、S8 が除外されて「なし」になること
   assert.equal(activePantsSection.includes('S8'), false, 'Archived S8 must not appear in active pants compatibility lines');
 
-  // (b) 別枠セクションに P12 と S8 が含まれること
-  const archivedSection = promptWithArchived.split('【参考・別枠】現在片付けている服')[1].split('### スタイリング絶対原則')[0];
-  assert.ok(archivedSection.includes('[P12] オリーブグリーンチノパン'));
-  assert.ok(archivedSection.includes('[S8] 生成りワーク長袖シャツ'));
-  assert.ok(archivedSection.includes('全2着'));
+  // (b) プロンプト全体に片付けた服セクション・データ・活用提案・重複購入防止指示が含まれないこと
+  assert.equal(promptWithArchived.includes('【参考・別枠】'), false, 'Archived section must not exist');
+  assert.equal(promptWithArchived.includes('[P12]'), false, 'Archived P12 must not appear anywhere in prompt');
+  assert.equal(promptWithArchived.includes('オリーブグリーンチノパン'), false, 'Archived P12 name must not appear anywhere in prompt');
+  assert.equal(promptWithArchived.includes('[S8]'), false, 'Archived S8 must not appear anywhere in prompt');
+  assert.equal(promptWithArchived.includes('生成りワーク長袖シャツ'), false, 'Archived S8 name must not appear anywhere in prompt');
+  assert.equal(promptWithArchived.includes('片付けた服:'), false, 'Archived count must not appear in summary');
+  assert.equal(promptWithArchived.includes('片付けた服の活用提案'), false, 'Archived reuse section must not appear');
+  assert.equal(promptWithArchived.includes('片付けている服とほぼ同一のアイテムを重複して買い足し提案することは避けてください'), false, 'Archived deduplication instruction must not appear');
 
-  // (c) 片付けた服に関する指示（「買うより、片付けた服を出す方がよい」）が含まれること
-  assert.ok(promptWithArchived.includes('「新しく買うより、片付けている [ID] 〇〇 を出す方がよい」と提案してください'));
-  assert.ok(promptWithArchived.includes('片付けている服とほぼ同一のアイテムを重複して買い足し提案することは避けてください'));
+  // (c) 事前集計サマリが現役のみ（トップス8着・パンツ14本・現役同士の奥様NG 1件）を集計していること
+  const archivedPromptSummary = promptWithArchived.split('### 【事前集計サマリ】')[1].split('### 【主データ】')[0];
+  assert.ok(archivedPromptSummary.includes('現役トップス: 全8着'));
+  assert.ok(archivedPromptSummary.includes('現役パンツ: 全14本'));
+  assert.ok(archivedPromptSummary.includes('登録済み奥様NG（現役同士）: 1件'));
 
   // (d) 片付けた服に紐づく奥様NG（S1 × P12）が主データの奥様NG一覧に混入しないこと
-  const wifeNgSection = promptWithArchived.split('【注意喚起】登録済みの奥様NGペア')[1].split('【参考・別枠】')[0];
+  const wifeNgSection = promptWithArchived.split('【注意喚起】登録済みの奥様NGペア')[1].split('### スタイリング絶対原則')[0];
   assert.ok(wifeNgSection.includes('S2 × P8'), 'Active wife NG pair must be included');
   assert.equal(wifeNgSection.includes('S1 × P12'), false, 'Wife NG involving archived P12 must not be in active wife NG list');
 
   // (e) ユーザーメモ未指定時のデフォルト文言
-  assert.ok(promptWithArchived.includes('特になし（現在のワードローブの相性・着用状況から、おすすめの買い足し候補や片付けた服の活用を提案してください）'));
+  assert.ok(promptWithArchived.includes('特になし（現在のワードローブの相性・着用状況から、おすすめの買い足し候補を提案してください）'));
 
   // 3. 寸法（measurements）付きアイテムのフォーマット検証
   const itemsWithMeasurements = [
