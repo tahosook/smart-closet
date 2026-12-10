@@ -3,12 +3,14 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateClosetDataSchema,
+  buildClosetBackupData,
+  validateClosetBackupData,
+} from '../../src/utils/closetValidation.ts';
+import {
   mergeClosetDataWithWifeNg,
   checkIsNgPair,
   calculateRecommendationsForShirt,
-  buildClosetBackupData,
-  validateClosetBackupData,
-} from '../../src/utils/closetDomain.ts';
+} from '../../src/utils/recommendations.ts';
 import {
   pruneCompletedTombstones,
   hasRemainingTombstones,

@@ -12,8 +12,8 @@ This file serves as the operational contract for AI agents (Antigravity, Codex, 
 ### Layer Responsibilities
 - `src/components/`: Pure presentation & UI panels (TodayView, AiSyncView, MatrixView, ManageView, shared components like FilterPillBar/FullscreenPhotoViewer/GarmentActionButtons, and modals).
 - `src/hooks/`: React state orchestration (`useClosetStore.tsx` context & cooling).
-- `src/utils/`: Pure domain logic & storage engines (`closetDomain.ts`, `imageStore.ts`, `imageProcessor.ts`, `syncReconcile.ts`).
-- `src/types/`: TypeScript domain interfaces (`closet.ts`).
+- `src/utils/`: Pure domain logic & storage engines (`garmentColors.ts`, `closetValidation.ts`, `garmentRegistration.ts`, `recommendations.ts`, `wardrobeStats.ts`, `duplicateMerge.ts`, `wardrobeRebuild.ts`, `driveRetry.ts`, `clipboard.ts`, `prompts.ts`, `imageStore.ts`, `imageProcessor.ts`, `syncReconcile.ts`, and thin compatibility facade `closetDomain.ts`).
+- `src/types/`: Pure TypeScript domain interfaces (`closet.ts`, zero runtime exports or `src/utils/*` dependencies).
 - `src/data/`: Master database (`closet.json`).
 - `gas/`: Google Apps Script backend (`Code.gs` Single Source of Truth).
 - `functions/`: Cloudflare Pages Functions (`api/bootstrap-config.ts` runtime secret distribution).

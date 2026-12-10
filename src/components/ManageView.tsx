@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import {
   ShirtCategoryFilter,
-  SHIRT_CATEGORY_FILTER_OPTIONS,
   RebuildMode,
 } from '../types/closet';
 import { useClosetStore } from '../hooks/useClosetStore';
@@ -26,12 +25,12 @@ import { FilterPillBar } from './FilterPillBar';
 import { ArchiveToggleButton, OuterwearToggleButton } from './GarmentActionButtons';
 import { TravelPlannerView } from './TravelPlannerView';
 import { ClosetGallerySection } from './ClosetGallerySection';
+import { copyTextToClipboard, type CopyFeedbackStatus } from '../utils/clipboard';
 import {
-  copyTextToClipboard,
-  CopyFeedbackStatus,
   buildClosetBackupData,
   validateClosetBackupData,
-} from '../utils/closetDomain';
+} from '../utils/closetValidation';
+import { SHIRT_CATEGORY_FILTER_OPTIONS } from '../utils/wardrobeStats';
 import { WardrobeRebuildModal } from './WardrobeRebuildModal';
 
 export const ManageView: React.FC = () => {

@@ -1,25 +1,17 @@
 import vm from 'node:vm';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { validateClosetDataSchema } from '../../src/utils/closetValidation.ts';
 import {
   isGarmentActive,
   setGarmentArchived,
-  validateClosetDataSchema,
   validateSingleClosetItem,
-  calculateRecommendationsForShirt,
-  analyzeWardrobeStats,
   getNextSequentialId,
   setShirtOuterwear,
-  executeDuplicateMerge,
-  computeRebuildDiffs,
-  applyRebuildDiffs,
-  SHIRT_CATEGORY_FILTER_OPTIONS,
-  GALLERY_CATEGORY_FILTER_OPTIONS,
-  MATRIX_CATEGORY_FILTER_OPTIONS,
-  MATRIX_ANALYSIS_FILTER_OPTIONS,
-  filterAndSortGalleryItems,
-  computeWearCountMap,
-  resolveNextGalleryViewerItemId,
+} from '../../src/utils/garmentRegistration.ts';
+import {
+  calculateRecommendationsForShirt,
+  getAffinityReason,
   isShirtMatchingSleeveCategory,
   isCollaredShirtTop,
   isTopMatchingScene,
@@ -28,7 +20,22 @@ import {
   getYesterdayWornOuterwearIds,
   shouldAutoOpenOuterwearPicker,
   resolveTodayTopSelection,
-} from '../../src/utils/closetDomain.ts';
+} from '../../src/utils/recommendations.ts';
+import {
+  analyzeWardrobeStats,
+  SHIRT_CATEGORY_FILTER_OPTIONS,
+  GALLERY_CATEGORY_FILTER_OPTIONS,
+  MATRIX_CATEGORY_FILTER_OPTIONS,
+  MATRIX_ANALYSIS_FILTER_OPTIONS,
+  filterAndSortGalleryItems,
+  computeWearCountMap,
+  resolveNextGalleryViewerItemId,
+} from '../../src/utils/wardrobeStats.ts';
+import { executeDuplicateMerge } from '../../src/utils/duplicateMerge.ts';
+import {
+  computeRebuildDiffs,
+  applyRebuildDiffs,
+} from '../../src/utils/wardrobeRebuild.ts';
 import { buildShoppingConsultationPrompt } from '../../src/utils/prompts.ts';
 import { reconcileSyncResponse } from '../../src/utils/syncReconcile.ts';
 import {
@@ -921,5 +928,57 @@ describe('Domain Recommendations, Outerwear UX, Gallery & Wardrobe Archive', () 
       todayStr: '2026-12-09',
     });
     assert.equal(resRemoteShort.nextSelectedShirtId, 'S13');
+  });
+
+  test('getAffinityReason generalizes by garment color and scores without hardcoded IDs', () => {
+    const newWhiteShirt = {
+      id: 'S99',
+      category: 'shirt',
+      name: '新規白ブロードシャツ',
+      imageUrl: '/images/S99.jpg',
+      seasonSleeve: '長袖・通年',
+      dressScore: 4.0,
+      comfortScore: 4.0,
+      officeRecommendIds: [],
+      remoteRecommendIds: [],
+      ngIds: [],
+      ngReason: 'なし',
+      notes: '',
+      color: '白',
+    };
+    const newNavySlacks = {
+      id: 'P99',
+      category: 'pants',
+      name: '新規濃紺ウールスラックス',
+      imageUrl: '/images/P99.jpg',
+      seasonSleeve: '通年',
+      dressScore: 4.0,
+      comfortScore: 3.5,
+      officeRecommendIds: [],
+      remoteRecommendIds: [],
+      ngIds: [],
+      ngReason: 'なし',
+      notes: '',
+      color: '濃紺',
+    };
+    const newSaxShirt = {
+      ...newWhiteShirt,
+      id: 'S98',
+      name: '新規サックスシャツ',
+      color: '淡青',
+    };
+    const newGreigeChino = {
+      ...newNavySlacks,
+      id: 'P98',
+      name: '新規グレージュチノ',
+      dressScore: 3.5,
+      comfortScore: 4.5,
+      color: 'グレージュ',
+    };
+
+    assert.ok(getAffinityReason(newWhiteShirt, newNavySlacks, 'office').includes('清潔な白シャツ'));
+    assert.ok(getAffinityReason(newSaxShirt, newNavySlacks, 'office').includes('濃紺スラックス'));
+    assert.ok(getAffinityReason(newSaxShirt, newGreigeChino, 'office').includes('寒色シャツと美しく調和'));
+    assert.ok(getAffinityReason(newSaxShirt, newGreigeChino, 'remote').includes('快適度 4.5'));
   });
 });

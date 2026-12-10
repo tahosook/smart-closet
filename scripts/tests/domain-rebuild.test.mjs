@@ -1,15 +1,17 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { validateClosetDataSchema } from '../../src/utils/closetValidation.ts';
 import {
-  validateClosetDataSchema,
-  buildBatchRebuildFieldSelections,
   formatGarmentMeasurements,
   areMeasurementsEqual,
+} from '../../src/utils/garmentColors.ts';
+import {
+  buildBatchRebuildFieldSelections,
   parseRebuildInputJson,
   computeRebuildDiffs,
   validateAndBuildRebuildDiffs,
   applyRebuildDiffs,
-} from '../../src/utils/closetDomain.ts';
+} from '../../src/utils/wardrobeRebuild.ts';
 import {
   buildWardrobeRebuildPrompt,
   buildQuickRebuildPrompt,

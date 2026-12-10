@@ -11,13 +11,15 @@ import {
 import {
   ClosetItem,
   MatrixFilter,
-  MATRIX_CATEGORY_FILTER_OPTIONS,
-  MATRIX_ANALYSIS_FILTER_OPTIONS,
 } from '../types/closet';
 import { useClosetStore } from '../hooks/useClosetStore';
 import { ItemImage } from './ItemImage';
 import { FilterPillBar } from './FilterPillBar';
-import { analyzeWardrobeStats } from '../utils/closetDomain';
+import {
+  MATRIX_CATEGORY_FILTER_OPTIONS,
+  MATRIX_ANALYSIS_FILTER_OPTIONS,
+  analyzeWardrobeStats,
+} from '../utils/wardrobeStats';
 
 export const MatrixView: React.FC = () => {
   const {

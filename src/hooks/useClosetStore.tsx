@@ -28,17 +28,21 @@ import {
 import {
   validateClosetDataSchema,
   validateClosetBackupData,
+} from '../utils/closetValidation';
+import {
   validateSingleClosetItem,
   mergeSingleItemIntoClosetData,
   setShirtOuterwear,
   validateAndMergeBatchGarments,
+  setGarmentArchived,
+} from '../utils/garmentRegistration';
+import {
   mergeClosetDataWithWifeNg,
   checkIsNgPair,
   calculateRecommendationsForShirt,
-  setGarmentArchived,
-  executeDuplicateMerge,
-  applyRebuildDiffs,
-} from '../utils/closetDomain';
+} from '../utils/recommendations';
+import { executeDuplicateMerge } from '../utils/duplicateMerge';
+import { applyRebuildDiffs } from '../utils/wardrobeRebuild';
 import { deleteImagesFromGas } from '../utils/imageProcessor';
 import { deleteImageBlob } from '../utils/imageStore';
 

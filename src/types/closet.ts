@@ -4,24 +4,22 @@ export type SceneMode = 'office' | 'remote';
 /**
  * 標準色パレット（全13色、青の濃淡3段：濃紺（ネイビー含む）／ブルー／淡青、淡色：白／生成り／ベージュ／グレージュ等）
  * 奥様NG判定3類型（濃紺×濃紺、淡青×ブルー/淡青、生成り・ベージュ×淡色）を再現する語彙
+ * ※ ランタイム配列（GARMENT_COLOR_PALETTE）の唯一の正本は src/utils/garmentColors.ts
  */
-export const GARMENT_COLOR_PALETTE = [
-  '白',
-  '生成り',
-  'ベージュ',
-  '黒',
-  'チャコール',
-  'ミディアムグレー',
-  'ライトグレー',
-  'グレージュ',
-  '濃紺',
-  'ブルー',
-  '淡青',
-  'オリーブ',
-  'ブラウン',
-] as const;
-
-export type GarmentColor = (typeof GARMENT_COLOR_PALETTE)[number];
+export type GarmentColor =
+  | '白'
+  | '生成り'
+  | 'ベージュ'
+  | '黒'
+  | 'チャコール'
+  | 'ミディアムグレー'
+  | 'ライトグレー'
+  | 'グレージュ'
+  | '濃紺'
+  | 'ブルー'
+  | '淡青'
+  | 'オリーブ'
+  | 'ブラウン';
 
 /**
  * 主要実寸目安（cm、A4用紙 210×297mm 基準で推定／手動修正可）
@@ -384,40 +382,20 @@ export interface WardrobeAnalysisResult {
 }
 
 // ----------------------------------------------------
-// まとめ撮り一括登録関連の型定義
+// まとめ撮り一括登録・ドライブ再試行関連の型定義
 // ----------------------------------------------------
 
-export { MAX_BATCH_GARMENTS } from '../utils/closetDomain';
-export type {
-  ParsedSyncInput,
-  FailedDriveUploadItem,
-  RetryUploadResult,
-} from '../utils/closetDomain';
-export {
-  FAILED_DRIVE_UPLOADS_STORAGE_KEY,
-  parseFailedDriveUploads,
-  saveFailedDriveUploadsToStorage,
-  loadFailedDriveUploadsFromStorage,
-  processDriveRetryUploads,
-  buildBatchRebuildFieldSelections,
-  formatGarmentMeasurements,
-  areMeasurementsEqual,
-  setShirtOuterwear,
-} from '../utils/closetDomain';
-export type {
-  SingleRegistrationPromptInput,
-  BatchRegistrationPromptInput,
-  ShoppingConsultationPromptInput,
-  QuickRebuildPromptInput,
-  RebuildPromptInput,
-} from '../utils/prompts';
-export {
-  buildSingleRegistrationPrompt,
-  buildBatchRegistrationPrompt,
-  buildShoppingConsultationPrompt,
-  buildQuickRebuildPrompt,
-  buildWardrobeRebuildPrompt,
-} from '../utils/prompts';
+export interface FailedDriveUploadItem {
+  itemId: string;
+  label: string;
+  failedAt?: number;
+  /** 単一登録で IndexedDB 本保存（saveImageBlob）自体が失敗した場合の復旧フラグ */
+  needsLocalSave?: boolean;
+  /** アイテム固有の退避領域（PENDING_RETRY_<ID>）の参照キー（共有下書きとは分離） */
+  pendingImageKey?: string;
+  /** 単一登録の本保存リトライ用 cropBox メタデータ（画像本体は localStorage に保存しない） */
+  cropBox?: GarmentCropBox;
+}
 
 /**
  * まとめ撮り1着分の下書きペイロード型（SingleItem + 個別cropBox）
@@ -456,53 +434,95 @@ export interface BatchGarmentsMergeResult {
 }
 
 // ----------------------------------------------------
-// 画面共通フィルター定義の再エクスポート
+// 画面共通フィルター定義（型定義の唯一の正本）
 // ----------------------------------------------------
 
-export type {
-  FilterOption,
-  ShirtCategoryFilter,
-  GalleryCategoryFilter,
-  MatrixCategoryFilter,
-  MatrixAnalysisFilter,
-  MatrixFilter,
-  MatrixFilterOption,
-} from '../utils/closetDomain';
+export interface FilterOption<T extends string = string> {
+  id: T;
+  label: string;
+}
 
-export {
-  SHIRT_CATEGORY_FILTER_OPTIONS,
-  GALLERY_CATEGORY_FILTER_OPTIONS,
-  MATRIX_CATEGORY_FILTER_OPTIONS,
-  MATRIX_ANALYSIS_FILTER_OPTIONS,
-  filterAndSortGalleryItems,
-  computeWearCountMap,
-  resolveNextGalleryViewerItemId,
-} from '../utils/closetDomain';
+/**
+ * シャツ分類フィルター（ワードローブ整理）
+ */
+export type ShirtCategoryFilter = 'all' | 'single' | 'outerwear';
+
+/**
+ * ギャラリー分類フィルター（写真一覧）
+ */
+export type GalleryCategoryFilter = 'all' | 'shirt' | 'outerwear' | 'pants';
+
+/**
+ * 相性マトリクス表示フィルター
+ */
+export type MatrixCategoryFilter = 'all' | 'single_shirt' | 'outerwear';
+export type MatrixAnalysisFilter = 'warning' | 'office' | 'long' | 'short';
+export type MatrixFilter = MatrixCategoryFilter | MatrixAnalysisFilter;
 
 // ----------------------------------------------------
-// 朝モード推奨シャツ選定関連の型定義と関数
+// 朝モード推奨シャツ選定関連の型定義
 // ----------------------------------------------------
 
-export type {
-  SleeveCategory,
-  SelectRecommendedShirtsParams,
-  RecommendedShirtScoredItem,
-  RecommendedShirtsResult,
-  ShouldAutoOpenOuterwearPickerParams,
-  ResolveTodayTopSelectionParams,
-  TodayTopSelectionResult,
-} from '../utils/closetDomain';
+/**
+ * 気象連動の推奨袖丈区分
+ */
+export type SleeveCategory = 'short' | 'seven' | 'long';
 
-export {
-  isShirtMatchingSleeveCategory,
-  isCollaredShirtTop,
-  isTopMatchingScene,
-  selectRecommendedShirtsForToday,
-  getAvailableOuterwearsForTop,
-  getYesterdayWornOuterwearIds,
-  shouldAutoOpenOuterwearPicker,
-  resolveTodayTopSelection,
-} from '../utils/closetDomain';
+export interface SelectRecommendedShirtsParams {
+  shirts: ClosetItem[];
+  sleeveCategory: SleeveCategory;
+  scene: SceneMode;
+  wearHistory: WearRecord[];
+  todayStr?: string;
+  limit?: number;
+  // 後方互換性用（内部ではパンツ相性に依存しない）
+  itemMap?: Map<string, ClosetItem>;
+  pants?: ClosetItem[];
+  wifeNgPairs?: WifeNgPair[];
+  yesterdayWornPantsIds?: Set<string>;
+}
+
+export interface RecommendedShirtScoredItem {
+  shirt: ClosetItem;
+  coolingTier: number; // 0: 4日以上前または未着用, 1: 2〜3日前, 2: 昨日（または直近記録日）
+  daysSinceLastWorn: number;
+  recentWearCount: number;
+  totalWearCount: number;
+  priorityScore: number;
+}
+
+export interface RecommendedShirtsResult {
+  recommendedShirts: ClosetItem[];
+  matchingShirts: ClosetItem[];
+  hiddenShirts: ClosetItem[];
+  scoredCandidates: RecommendedShirtScoredItem[];
+}
+
+export interface ShouldAutoOpenOuterwearPickerParams {
+  sleeveCategory: SleeveCategory;
+  selectedShirt?: ClosetItem;
+  currentOuterwearId?: string;
+  availableOuterwearCount: number;
+  isSameShirtAsToday: boolean;
+}
+
+export interface ResolveTodayTopSelectionParams {
+  shirts: ClosetItem[];
+  scene: SceneMode;
+  sleeveCategory: SleeveCategory;
+  wearHistory: WearRecord[];
+  currentSelectedId?: string;
+  todayStr?: string;
+}
+
+export interface TodayTopSelectionResult {
+  recommendedShirts: ClosetItem[];
+  matchingSingleShirts: ClosetItem[];
+  matchingOuterwearShirts: ClosetItem[];
+  hiddenSingleShirts: ClosetItem[];
+  hiddenOuterwearShirts: ClosetItem[];
+  nextSelectedShirtId?: string;
+}
 
 
 
