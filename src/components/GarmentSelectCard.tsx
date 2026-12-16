@@ -13,6 +13,8 @@ export interface GarmentSelectCardProps {
   showOuterwearBadge?: boolean;
   showColor?: boolean;
   isYesterdayWorn?: boolean;
+  rankBadge?: string;
+  hintBadge?: string;
   selectAriaLabel?: string;
 }
 
@@ -30,6 +32,8 @@ export const GarmentSelectCard: React.FC<GarmentSelectCardProps> = ({
   showOuterwearBadge = false,
   showColor = false,
   isYesterdayWorn = false,
+  rankBadge,
+  hintBadge,
   selectAriaLabel,
 }) => {
   const isAmber = accentTone === 'amber';
@@ -95,6 +99,19 @@ export const GarmentSelectCard: React.FC<GarmentSelectCardProps> = ({
       </div>
 
       <div className={`mt-1 px-0.5 pointer-events-none ${isAmber ? 'space-y-0.5' : ''}`}>
+        {rankBadge && (
+          <div className="mb-0.5">
+            <span
+              className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                isAmber
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                  : 'bg-blue-500/20 text-blue-300 border-blue-500/40'
+              }`}
+            >
+              {rankBadge}
+            </span>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-1">
           <span className={`text-[10px] font-bold ${idTextClass}`}>{item.id}</span>
           <span
@@ -117,6 +134,11 @@ export const GarmentSelectCard: React.FC<GarmentSelectCardProps> = ({
         )}
         {showColor && item.color && (
           <div className="text-[9px] text-slate-300 truncate">🎨 {item.color}</div>
+        )}
+        {hintBadge && (
+          <div className="inline-block px-1 py-0.5 rounded text-[8px] font-semibold bg-slate-900/90 text-amber-200 border border-amber-700/40">
+            {hintBadge}
+          </div>
         )}
         {isYesterdayWorn && (
           <div className="inline-block px-1 py-0.5 rounded text-[8px] font-bold bg-rose-950/80 text-rose-300 border border-rose-800/60">

@@ -1,16 +1,28 @@
 import type {
+  CalculateRecommendationsForOutfitParams,
+  Category,
   ClosetData,
   ClosetItem,
+  NgOuterwearCandidate,
+  NgPantsCandidateResult,
+  OuterwearPickerRecommendationsResult,
   RecommendationResult,
+  RecommendedOuterwearForOutfitItem,
+  RecommendedOuterwearScoredItem,
   RecommendedShirtScoredItem,
   RecommendedShirtsResult,
+  ResolveTodayOuterwearSelectionParams,
   ResolveTodayTopSelectionParams,
   SceneMode,
   SelectRecommendedShirtsParams,
+  SelectRecommendedTopsForOuterwearParams,
   ShouldAutoOpenOuterwearPickerParams,
   SleeveCategory,
+  TodayOuterwearSelectionResult,
   TodayTopSelectionResult,
+  TopsForOuterwearResult,
   WearRecord,
+  WearRotationMetrics,
   WifeNgPair,
 } from '../types/closet';
 import { inferGarmentColor } from './garmentColors';
@@ -90,6 +102,34 @@ export function checkIsNgPair(
 }
 
 /**
+ * シャツ・羽織り同士（トップス × 羽織り）の相性NGが既存データ（ngIds または wifeNgPairs）に存在するか判定する。
+ */
+export function checkIsShirtPairNg(
+  itemIdA: string,
+  itemIdB: string,
+  itemMap: Map<string, ClosetItem>,
+  wifeNgPairs: WifeNgPair[]
+): { isNg: boolean; reason: string; isWifeNg: boolean } {
+  const forward = checkIsNgPair(itemIdA, itemIdB, itemMap, wifeNgPairs);
+  if (forward.isNg) return forward;
+  return checkIsNgPair(itemIdB, itemIdA, itemMap, wifeNgPairs);
+}
+
+function hasValidPantsForShirtItem(
+  itemId: string,
+  scene: SceneMode,
+  itemMap: Map<string, ClosetItem>,
+  activePants: ClosetItem[],
+  wifeNgPairs: WifeNgPair[]
+): boolean {
+  return activePants.some(
+    (p) =>
+      (scene !== 'office' || p.dressScore >= 3.0) &&
+      !checkIsNgPair(itemId, p.id, itemMap, wifeNgPairs).isNg
+  );
+}
+
+/**
  * コーディネートの相性理由テキストを色・ドレス度・快適度の属性ベースで生成する
  */
 export function getAffinityReason(
@@ -126,37 +166,76 @@ export function getAffinityReason(
 }
 
 /**
- * 選択されたシャツに対するおすすめパンツ、その他のパンツ、NGパンツを算出する
+ * 選択されたシャツ（および任意の羽織り）に対するおすすめパンツ、その他のパンツ、NGパンツを算出する
  */
-export function calculateRecommendationsForShirt(
-  shirtId: string,
-  scene: SceneMode,
-  itemMap: Map<string, ClosetItem>,
-  pants: ClosetItem[],
-  wifeNgPairs: WifeNgPair[],
-  yesterdayWornPantsIds: Set<string>
+export function calculateRecommendationsForOutfit(
+  params: CalculateRecommendationsForOutfitParams
 ): {
   recommended: RecommendationResult[];
   otherOk: RecommendationResult[];
-  ngList: { pants: ClosetItem; reason: string; isWifeNg: boolean }[];
+  ngList: NgPantsCandidateResult[];
 } {
+  const {
+    shirtId,
+    outerwearId,
+    scene,
+    itemMap,
+    pants,
+    wifeNgPairs,
+    yesterdayWornPantsIds,
+    wearHistory = [],
+    todayStr = getTodayDateString(),
+  } = params;
+
   const shirt = itemMap.get(shirtId);
   if (!shirt || shirt.archived) {
     return { recommended: [], otherOk: [], ngList: [] };
   }
 
-  const recommended: RecommendationResult[] = [];
-  const otherOk: RecommendationResult[] = [];
-  const ngList: { pants: ClosetItem; reason: string; isWifeNg: boolean }[] = [];
+  let outerwear: ClosetItem | undefined;
+  if (outerwearId) {
+    const candidate = itemMap.get(outerwearId);
+    if (!candidate || candidate.archived) {
+      return { recommended: [], otherOk: [], ngList: [] };
+    }
+    if (candidate.id !== shirt.id) {
+      outerwear = candidate;
+    }
+  }
+
+  const recommended: (RecommendationResult & { _compatTier: number })[] = [];
+  const otherOk: (RecommendationResult & { _compatTier: number })[] = [];
+  const ngList: NgPantsCandidateResult[] = [];
 
   pants.forEach((p) => {
     if (p.archived) return;
-    const ngCheck = checkIsNgPair(shirt.id, p.id, itemMap, wifeNgPairs);
-    if (ngCheck.isNg) {
+    const shirtNg = checkIsNgPair(shirt.id, p.id, itemMap, wifeNgPairs);
+    const outerNg = outerwear
+      ? checkIsNgPair(outerwear.id, p.id, itemMap, wifeNgPairs)
+      : { isNg: false, reason: '', isWifeNg: false };
+
+    if (shirtNg.isNg || outerNg.isNg) {
+      let ngSource: 'shirt' | 'outerwear' | 'both' = 'shirt';
+      let combinedReason = shirtNg.reason;
+      if (shirtNg.isNg && outerNg.isNg) {
+        ngSource = 'both';
+        combinedReason =
+          shirtNg.reason === outerNg.reason
+            ? shirtNg.reason
+            : `トップス: ${shirtNg.reason} / 羽織り: ${outerNg.reason}`;
+      } else if (outerNg.isNg) {
+        ngSource = 'outerwear';
+        combinedReason = outerwear
+          ? `羽織り（${outerwear.name}）とNG: ${outerNg.reason}`
+          : outerNg.reason;
+      }
       ngList.push({
         pants: p,
-        reason: ngCheck.reason,
-        isWifeNg: ngCheck.isWifeNg,
+        reason: combinedReason,
+        isWifeNg: shirtNg.isWifeNg || outerNg.isWifeNg,
+        ngSource,
+        shirtIsWifeNg: shirtNg.isWifeNg,
+        outerwearIsWifeNg: outerNg.isWifeNg,
       });
       return;
     }
@@ -167,64 +246,169 @@ export function calculateRecommendationsForShirt(
         pants: p,
         reason: `オフィス出社不適合（ドレス度 ${p.dressScore}：スウェット・ジョガー系）`,
         isWifeNg: false,
+        ngSource: 'dress',
       });
       return;
     }
 
-    const isYesterdayWorn = yesterdayWornPantsIds.has(p.id);
-    const isOfficeRec = shirt.officeRecommendIds.includes(p.id);
-    const isRemoteRec = shirt.remoteRecommendIds.includes(p.id);
-    const isPrimaryRec = scene === 'office' ? isOfficeRec : isRemoteRec;
-    const isSecondaryRec =
+    const rotation = computeWearRotationMetrics({
+      itemId: p.id,
+      category: 'pants',
+      wearHistory,
+      todayStr,
+      yesterdayIds: yesterdayWornPantsIds,
+    });
+    const isYesterdayWorn = rotation.coolingTier === 2;
+
+    const isShirtOfficeRec = shirt.officeRecommendIds.includes(p.id);
+    const isShirtRemoteRec = shirt.remoteRecommendIds.includes(p.id);
+    const isShirtPrimaryRec = scene === 'office' ? isShirtOfficeRec : isShirtRemoteRec;
+    const isShirtSecondaryRec =
       scene === 'office'
         ? p.officeRecommendIds.includes(shirt.id)
         : p.remoteRecommendIds.includes(shirt.id);
+    const isShirtRec = isShirtPrimaryRec || isShirtSecondaryRec;
 
-    const score =
+    const isOuterOfficeRec = outerwear ? outerwear.officeRecommendIds.includes(p.id) : false;
+    const isOuterRemoteRec = outerwear ? outerwear.remoteRecommendIds.includes(p.id) : false;
+    const isOuterPrimaryRec = outerwear
+      ? scene === 'office'
+        ? isOuterOfficeRec
+        : isOuterRemoteRec
+      : false;
+    const isOuterSecondaryRec = outerwear
+      ? scene === 'office'
+        ? p.officeRecommendIds.includes(outerwear.id)
+        : p.remoteRecommendIds.includes(outerwear.id)
+      : false;
+    const isOuterRec = isOuterPrimaryRec || isOuterSecondaryRec;
+
+    const compatTier = outerwear
+      ? isShirtRec && isOuterRec
+        ? 2
+        : isShirtRec || isOuterRec
+          ? 1
+          : 0
+      : isShirtRec
+        ? 2
+        : 0;
+
+    const shirtMult = isShirtPrimaryRec ? 1.5 : isShirtSecondaryRec ? 1.2 : 1.0;
+    const outerMult = outerwear
+      ? isOuterPrimaryRec
+        ? 1.5
+        : isOuterSecondaryRec
+          ? 1.2
+          : 1.0
+      : 1.0;
+    const effectiveMult = outerwear ? (shirtMult + outerMult) / 2 : shirtMult;
+
+    const baseScore =
       scene === 'office'
-        ? (p.dressScore * 1.5 + p.comfortScore) * (isPrimaryRec ? 1.5 : isSecondaryRec ? 1.2 : 1.0)
-        : (p.comfortScore * 1.5 + p.dressScore) * (isPrimaryRec ? 1.5 : isSecondaryRec ? 1.2 : 1.0);
+        ? p.dressScore * 1.5 + p.comfortScore
+        : p.comfortScore * 1.5 + p.dressScore;
+    const score = baseScore * effectiveMult + rotation.rotationScore;
 
-    const reason = getAffinityReason(shirt, p, scene);
+    const baseReason = getAffinityReason(shirt, p, scene);
+    const reason =
+      outerwear && isOuterRec
+        ? `${baseReason} 羽織り「${outerwear.name}」とも好相性。`
+        : baseReason;
 
-    const result: RecommendationResult = {
+    const result: RecommendationResult & { _compatTier: number } = {
       pants: p,
       rank: 0,
       isYesterdayWorn,
+      coolingTier: rotation.coolingTier,
       score,
       affinityReason: reason,
       dressScore: p.dressScore,
       comfortScore: p.comfortScore,
-      isOfficeRecommend: isOfficeRec,
-      isRemoteRecommend: isRemoteRec,
+      isOfficeRecommend: isShirtOfficeRec,
+      isRemoteRecommend: isShirtRemoteRec,
+      ...(outerwear
+        ? {
+            isOuterwearOfficeRecommend: isOuterOfficeRec,
+            isOuterwearRemoteRecommend: isOuterRemoteRec,
+          }
+        : {}),
+      _compatTier: compatTier,
     };
 
-    if (isPrimaryRec || isSecondaryRec) {
+    if (compatTier > 0) {
       recommended.push(result);
     } else {
       otherOk.push(result);
     }
   });
 
-  const sortFn = (a: RecommendationResult, b: RecommendationResult) => {
+  const sortFn = (
+    a: RecommendationResult & { _compatTier: number },
+    b: RecommendationResult & { _compatTier: number }
+  ) => {
     if (a.isYesterdayWorn !== b.isYesterdayWorn) {
       return a.isYesterdayWorn ? 1 : -1;
     }
-    return b.score - a.score;
+    if (a._compatTier !== b._compatTier) {
+      return b._compatTier - a._compatTier;
+    }
+    const coolingA = a.coolingTier ?? 0;
+    const coolingB = b.coolingTier ?? 0;
+    if (coolingA !== coolingB) {
+      return coolingA - coolingB;
+    }
+    if (b.score !== a.score) {
+      return b.score - a.score;
+    }
+    return a.pants.id.localeCompare(b.pants.id, undefined, { numeric: true });
   };
 
   recommended.sort(sortFn);
   otherOk.sort(sortFn);
 
-  recommended.forEach((rec, idx) => {
-    rec.rank = idx + 1;
+  const stripInternal = ({ _compatTier, ...rest }: RecommendationResult & { _compatTier: number }): RecommendationResult =>
+    rest;
+
+  const finalRecommended = recommended.map((rec, idx) => {
+    const clean = stripInternal(rec);
+    clean.rank = idx + 1;
+    return clean;
   });
 
   return {
-    recommended,
-    otherOk,
+    recommended: finalRecommended,
+    otherOk: otherOk.map(stripInternal),
     ngList,
   };
+}
+
+/**
+ * 選択されたシャツに対するおすすめパンツ、その他のパンツ、NGパンツを算出する
+ */
+export function calculateRecommendationsForShirt(
+  shirtId: string,
+  scene: SceneMode,
+  itemMap: Map<string, ClosetItem>,
+  pants: ClosetItem[],
+  wifeNgPairs: WifeNgPair[],
+  yesterdayWornPantsIds: Set<string>,
+  wearHistory: WearRecord[] = [],
+  todayStr: string = getTodayDateString()
+): {
+  recommended: RecommendationResult[];
+  otherOk: RecommendationResult[];
+  ngList: NgPantsCandidateResult[];
+} {
+  return calculateRecommendationsForOutfit({
+    shirtId,
+    scene,
+    itemMap,
+    pants,
+    wifeNgPairs,
+    yesterdayWornPantsIds,
+    wearHistory,
+    todayStr,
+  });
 }
 
 /**
@@ -319,6 +503,111 @@ export function getTodayDateString(): string {
 }
 
 /**
+ * トップス・羽織り・パンツ共通の着用履歴ローテーション指標（冷却ティア・経過日数・着用回数・スコア）を算出する純粋関数。
+ */
+export function computeWearRotationMetrics(params: {
+  itemId: string;
+  category: Category;
+  wearHistory: WearRecord[];
+  todayStr?: string;
+  yesterdayIds?: Set<string>;
+}): WearRotationMetrics {
+  const { itemId, category, wearHistory, todayStr = getTodayDateString(), yesterdayIds } = params;
+  const yesterdayStr = getDayOffsetDateString(todayStr, -1);
+  const thirtyDaysAgoStr = getDayOffsetDateString(todayStr, -30);
+
+  const pastRecords = wearHistory
+    .filter((r) => r.date < todayStr)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const latestRecordDate = pastRecords[0]?.date;
+
+  const itemWears = pastRecords.filter((r) =>
+    category === 'shirt' ? r.shirtId === itemId || r.outerwearId === itemId : r.pantsId === itemId
+  );
+  const lastWornDate = itemWears[0]?.date;
+
+  let coolingTier = 0;
+  let daysSinceLastWorn = 30;
+
+  if (lastWornDate) {
+    daysSinceLastWorn = Math.max(1, getDaysDifference(todayStr, lastWornDate));
+    const isYesterday = lastWornDate === yesterdayStr;
+    const isLatestPast =
+      !wearHistory.some((r) => r.date === yesterdayStr) && lastWornDate === latestRecordDate;
+    if (isYesterday || isLatestPast || daysSinceLastWorn <= 1 || yesterdayIds?.has(itemId)) {
+      coolingTier = 2;
+    } else if (daysSinceLastWorn <= 3) {
+      coolingTier = 1;
+    } else {
+      coolingTier = 0;
+    }
+  } else if (yesterdayIds?.has(itemId)) {
+    coolingTier = 2;
+    daysSinceLastWorn = 1;
+  }
+
+  const recentWearCount = itemWears.filter((r) => r.date >= thirtyDaysAgoStr).length;
+  const totalWearCount = itemWears.length;
+
+  const daysBonus = 2.0 * Math.min(30, daysSinceLastWorn);
+  const wearPenalty = 8.0 * recentWearCount + 1.5 * Math.min(10, totalWearCount);
+  const rotationScore = daysBonus - wearPenalty;
+
+  return {
+    coolingTier,
+    daysSinceLastWorn,
+    recentWearCount,
+    totalWearCount,
+    rotationScore,
+  };
+}
+
+const PATTERN_GARMENT_REGEX = /柄|ストライプ|ボーダー|チェック|小紋|ドット|カモ|パッチワーク|ヒッコリー/;
+
+/**
+ * 羽織り × 1枚ものトップスの重ね着調和を docs/STYLING_RULES.md の13色パレット・柄基準でソフトに評価する純粋関数。
+ * データ形式を変更せず、ハードNGは作らない補助補正値（-6〜+3）を返す。
+ */
+export function getLayeringHarmonyAdjustment(outerwear: ClosetItem, top: ClosetItem): number {
+  let adjustment = 0;
+  const outerColor =
+    outerwear.color ?? inferGarmentColor(outerwear.name, outerwear.notes, outerwear.category);
+  const topColor = top.color ?? inferGarmentColor(top.name, top.notes, top.category);
+
+  if (PATTERN_GARMENT_REGEX.test(outerwear.name || '') && PATTERN_GARMENT_REGEX.test(top.name || '')) {
+    adjustment -= 6;
+  }
+
+  if (outerColor === topColor) {
+    adjustment -= outerColor === '濃紺' ? 5 : 4;
+  } else if (
+    (outerColor === '淡青' && topColor === 'ブルー') ||
+    (outerColor === 'ブルー' && topColor === '淡青')
+  ) {
+    adjustment -= 4;
+  } else {
+    const lightConflictColors = new Set(['生成り', 'ベージュ', 'ライトグレー', 'グレージュ']);
+    if (
+      (outerColor === '生成り' || outerColor === 'ベージュ') &&
+      lightConflictColors.has(topColor)
+    ) {
+      adjustment -= 4;
+    } else if (
+      (topColor === '白' || topColor === '生成り') &&
+      ['濃紺', 'チャコール', '黒', 'ブラウン', 'オリーブ', 'ミディアムグレー'].includes(outerColor)
+    ) {
+      adjustment += 3;
+    }
+  }
+
+  if (Math.abs(outerwear.dressScore - top.dressScore) >= 2.0) {
+    adjustment -= 2;
+  }
+
+  return adjustment;
+}
+
+/**
  * 天気（気温適合）・シーン（排他二分：出社＝シャツ／外出＝シャツ以外）・着用履歴から朝モード用のおすすめトップス（上位最大3着）を選定する純粋関数
  * トップス自身の属性のみで選定し、パンツ推奨の有無には依存しない。
  */
@@ -332,10 +621,10 @@ export function selectRecommendedShirtsForToday(
     wearHistory,
     todayStr = getTodayDateString(),
     limit = 3,
+    pants,
+    wifeNgPairs = [],
+    itemMap: providedItemMap,
   } = params;
-
-  const yesterdayStr = getDayOffsetDateString(todayStr, -1);
-  const thirtyDaysAgoStr = getDayOffsetDateString(todayStr, -30);
 
   // 1. 全シャツを気温適合・非適合に分割（片付けた服は除外）
   const activeShirts = shirts.filter((s) => !s.archived);
@@ -350,56 +639,27 @@ export function selectRecommendedShirtsForToday(
     }
   }
 
-  // 過去の着用履歴から直近記録日（yesterdayStrが存在しない場合のフォールバック）を特定
-  const pastRecords = wearHistory
-    .filter((r) => r.date < todayStr)
-    .sort((a, b) => b.date.localeCompare(a.date));
-  const latestRecordDate = pastRecords[0]?.date;
-
   // 2. 気温適合のうち「1枚もの（!isOuterwear）」かつ「シーン適合種別（オフィス＝シャツ / 外出＝非シャツ）」のみを母集団として選定
   const candidates = matchingShirts.filter(
     (s) => !s.isOuterwear && isTopMatchingScene(s, scene)
   );
 
   const scoredCandidates: RecommendedShirtScoredItem[] = candidates.map((shirt) => {
-    const shirtWears = wearHistory.filter(
-      (r) => r.date < todayStr && (r.shirtId === shirt.id || r.outerwearId === shirt.id)
-    );
-    const sortedWears = shirtWears.sort((a, b) => b.date.localeCompare(a.date));
-    const lastWornDate = sortedWears[0]?.date;
-
-    let coolingTier = 0;
-    let daysSinceLastWorn = 30;
-
-    if (lastWornDate) {
-      daysSinceLastWorn = Math.max(1, getDaysDifference(todayStr, lastWornDate));
-      const isYesterday = lastWornDate === yesterdayStr;
-      const isLatestPast =
-        !wearHistory.some((r) => r.date === yesterdayStr) && lastWornDate === latestRecordDate;
-      if (isYesterday || isLatestPast || daysSinceLastWorn <= 1) {
-        coolingTier = 2;
-      } else if (daysSinceLastWorn <= 3) {
-        coolingTier = 1;
-      } else {
-        coolingTier = 0;
-      }
-    }
-
-    const recentWearCount = shirtWears.filter((r) => r.date >= thirtyDaysAgoStr).length;
-    const totalWearCount = shirtWears.length;
-
+    const rotation = computeWearRotationMetrics({
+      itemId: shirt.id,
+      category: 'shirt',
+      wearHistory,
+      todayStr,
+    });
     const sceneScore = (scene === 'office' ? shirt.dressScore : shirt.comfortScore) * 1.5;
-    const daysBonus = 2.0 * Math.min(30, daysSinceLastWorn);
-    const wearPenalty = 8.0 * recentWearCount + 1.5 * Math.min(10, totalWearCount);
-
-    const priorityScore = sceneScore + daysBonus - wearPenalty;
+    const priorityScore = sceneScore + rotation.rotationScore;
 
     return {
       shirt,
-      coolingTier,
-      daysSinceLastWorn,
-      recentWearCount,
-      totalWearCount,
+      coolingTier: rotation.coolingTier,
+      daysSinceLastWorn: rotation.daysSinceLastWorn,
+      recentWearCount: rotation.recentWearCount,
+      totalWearCount: rotation.totalWearCount,
       priorityScore,
     };
   });
@@ -415,7 +675,21 @@ export function selectRecommendedShirtsForToday(
   };
 
   const ordered = scoredCandidates.sort(sortScoredItems);
-  const recommendedShirts = ordered.slice(0, limit).map((item) => item.shirt);
+
+  let recommendableCandidates = ordered;
+  if (pants !== undefined) {
+    const activePants = pants.filter((p) => p.category === 'pants' && !p.archived);
+    const localItemMap = providedItemMap ?? new Map<string, ClosetItem>();
+    if (!providedItemMap) {
+      shirts.forEach((s) => localItemMap.set(s.id, s));
+      activePants.forEach((p) => localItemMap.set(p.id, p));
+    }
+    recommendableCandidates = ordered.filter((c) =>
+      hasValidPantsForShirtItem(c.shirt.id, scene, localItemMap, activePants, wifeNgPairs)
+    );
+  }
+
+  const recommendedShirts = recommendableCandidates.slice(0, limit).map((item) => item.shirt);
 
   return {
     recommendedShirts,
@@ -499,7 +773,16 @@ export function shouldAutoOpenOuterwearPicker(
 export function resolveTodayTopSelection(
   params: ResolveTodayTopSelectionParams
 ): TodayTopSelectionResult {
-  const { shirts, scene, sleeveCategory, wearHistory, currentSelectedId, todayStr } = params;
+  const {
+    shirts,
+    scene,
+    sleeveCategory,
+    wearHistory,
+    currentSelectedId,
+    todayStr,
+    pants,
+    wifeNgPairs = [],
+  } = params;
   const recs = selectRecommendedShirtsForToday({
     shirts,
     sleeveCategory,
@@ -507,6 +790,8 @@ export function resolveTodayTopSelection(
     wearHistory,
     todayStr,
     limit: 3,
+    pants,
+    wifeNgPairs,
   });
 
   const matchingSingleShirts = recs.scoredCandidates.map((c) => c.shirt);
@@ -521,14 +806,39 @@ export function resolveTodayTopSelection(
     .filter((s) => Boolean(s.isOuterwear))
     .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
 
-  const population = [...matchingSingleShirts, ...matchingOuterwearShirts];
+  let validMatchingOuterwearShirts = matchingOuterwearShirts;
+  let validMatchingSingleIds: Set<string> | null = null;
+  if (pants !== undefined) {
+    const activePants = pants.filter((p) => p.category === 'pants' && !p.archived);
+    const localItemMap = new Map<string, ClosetItem>();
+    shirts.forEach((s) => localItemMap.set(s.id, s));
+    activePants.forEach((p) => localItemMap.set(p.id, p));
+
+    validMatchingSingleIds = new Set(
+      matchingSingleShirts
+        .filter((s) => hasValidPantsForShirtItem(s.id, scene, localItemMap, activePants, wifeNgPairs))
+        .map((s) => s.id)
+    );
+    validMatchingOuterwearShirts = matchingOuterwearShirts.filter((s) =>
+      hasValidPantsForShirtItem(s.id, scene, localItemMap, activePants, wifeNgPairs)
+    );
+  }
+
+  const validPopulation = [
+    ...(validMatchingSingleIds
+      ? matchingSingleShirts.filter((s) => validMatchingSingleIds!.has(s.id))
+      : matchingSingleShirts),
+    ...validMatchingOuterwearShirts,
+  ];
   const isStillInPopulation = Boolean(
-    currentSelectedId && population.some((s) => s.id === currentSelectedId)
+    currentSelectedId && validPopulation.some((s) => s.id === currentSelectedId)
   );
 
   const nextSelectedShirtId = isStillInPopulation
     ? currentSelectedId
-    : matchingSingleShirts[0]?.id ?? matchingOuterwearShirts[0]?.id ?? shirts[0]?.id;
+    : recs.recommendedShirts[0]?.id ??
+      validMatchingOuterwearShirts[0]?.id ??
+      (pants === undefined ? matchingSingleShirts[0]?.id ?? shirts[0]?.id : undefined);
 
   return {
     recommendedShirts: recs.recommendedShirts,
@@ -537,5 +847,463 @@ export function resolveTodayTopSelection(
     hiddenSingleShirts,
     hiddenOuterwearShirts,
     nextSelectedShirtId,
+  };
+}
+
+/**
+ * 羽織り起点モード Step 1: 気温適合・有効パンツ有無・シーン適性・着用履歴ローテーションからおすすめ羽織り（最大3着）を選定する純粋関数。
+ * 合うパンツ（および1枚ものトップスが存在する場合は共通の有効パンツ）がない羽織りはおすすめ枠・初期選択に残さない。
+ */
+export function resolveTodayOuterwearSelection(
+  params: ResolveTodayOuterwearSelectionParams
+): TodayOuterwearSelectionResult {
+  const {
+    shirts,
+    pants,
+    scene,
+    sleeveCategory,
+    wearHistory,
+    wifeNgPairs,
+    currentSelectedOuterwearId,
+    todayStr = getTodayDateString(),
+    limit = 3,
+  } = params;
+
+  const activeOuterwears = shirts.filter(
+    (s) => s.category === 'shirt' && !s.archived && Boolean(s.isOuterwear)
+  );
+  const activePants = pants.filter((p) => p.category === 'pants' && !p.archived);
+  const itemMap = new Map<string, ClosetItem>();
+  shirts.forEach((s) => itemMap.set(s.id, s));
+  activePants.forEach((p) => itemMap.set(p.id, p));
+
+  const activeSceneSingleTops = shirts.filter(
+    (s) => s.category === 'shirt' && !s.archived && !s.isOuterwear && isTopMatchingScene(s, scene)
+  );
+  const matchingSceneSingleTops = activeSceneSingleTops.filter((t) =>
+    isShirtMatchingSleeveCategory(t, sleeveCategory)
+  );
+  const candidateTopsForViability =
+    matchingSceneSingleTops.length > 0 ? matchingSceneSingleTops : activeSceneSingleTops;
+
+  const scoreOuterwear = (outer: ClosetItem): RecommendedOuterwearScoredItem => {
+    const validPants = activePants.filter(
+      (p) =>
+        !checkIsNgPair(outer.id, p.id, itemMap, wifeNgPairs).isNg &&
+        (scene !== 'office' || p.dressScore >= 3.0)
+    );
+    const hasValidPants =
+      candidateTopsForViability.length === 0
+        ? validPants.length > 0
+        : validPants.some((p) =>
+            candidateTopsForViability.some(
+              (t) =>
+                t.id !== outer.id &&
+                !checkIsShirtPairNg(outer.id, t.id, itemMap, wifeNgPairs).isNg &&
+                !checkIsNgPair(t.id, p.id, itemMap, wifeNgPairs).isNg
+            )
+          );
+    const hasSceneRecPants = validPants.some((p) => {
+      const isPrimary =
+        scene === 'office'
+          ? outer.officeRecommendIds.includes(p.id)
+          : outer.remoteRecommendIds.includes(p.id);
+      const isSecondary =
+        scene === 'office'
+          ? p.officeRecommendIds.includes(outer.id)
+          : p.remoteRecommendIds.includes(outer.id);
+      return isPrimary || isSecondary;
+    });
+
+    const rotation = computeWearRotationMetrics({
+      itemId: outer.id,
+      category: 'shirt',
+      wearHistory,
+      todayStr,
+    });
+    const sceneScore = (scene === 'office' ? outer.dressScore : outer.comfortScore) * 1.5;
+    const priorityScore = sceneScore + rotation.rotationScore + (hasSceneRecPants ? 4.0 : 0);
+
+    return {
+      outerwear: outer,
+      coolingTier: rotation.coolingTier,
+      daysSinceLastWorn: rotation.daysSinceLastWorn,
+      recentWearCount: rotation.recentWearCount,
+      totalWearCount: rotation.totalWearCount,
+      priorityScore,
+      hasValidPants,
+      hasSceneRecPants,
+    };
+  };
+
+  const sortOuterwears = (a: RecommendedOuterwearScoredItem, b: RecommendedOuterwearScoredItem) => {
+    if (a.hasValidPants !== b.hasValidPants) {
+      return a.hasValidPants ? -1 : 1;
+    }
+    const aFit = scene === 'office' ? a.outerwear.dressScore >= 3.0 || a.hasSceneRecPants : true;
+    const bFit = scene === 'office' ? b.outerwear.dressScore >= 3.0 || b.hasSceneRecPants : true;
+    if (aFit !== bFit) {
+      return aFit ? -1 : 1;
+    }
+    if (a.coolingTier !== b.coolingTier) {
+      return a.coolingTier - b.coolingTier;
+    }
+    if (b.priorityScore !== a.priorityScore) {
+      return b.priorityScore - a.priorityScore;
+    }
+    return a.outerwear.id.localeCompare(b.outerwear.id, undefined, { numeric: true });
+  };
+
+  const matchingScored = activeOuterwears
+    .filter((o) => isShirtMatchingSleeveCategory(o, sleeveCategory))
+    .map(scoreOuterwear)
+    .sort(sortOuterwears);
+
+  const hiddenScored = activeOuterwears
+    .filter((o) => !isShirtMatchingSleeveCategory(o, sleeveCategory))
+    .map(scoreOuterwear)
+    .sort(sortOuterwears);
+
+  const matchingOuterwears = matchingScored.map((c) => c.outerwear);
+  const hiddenOuterwears = hiddenScored.map((c) => c.outerwear);
+
+  const validMatchingOuterwears = matchingScored
+    .filter((c) => c.hasValidPants)
+    .map((c) => c.outerwear);
+  const validHiddenOuterwears = hiddenScored
+    .filter((c) => c.hasValidPants)
+    .map((c) => c.outerwear);
+
+  const recommendedOuterwears = validMatchingOuterwears.slice(0, limit);
+
+  const isInValidMatching = Boolean(
+    currentSelectedOuterwearId &&
+      validMatchingOuterwears.some((o) => o.id === currentSelectedOuterwearId)
+  );
+  const isInValidHiddenFallback = Boolean(
+    validMatchingOuterwears.length === 0 &&
+      currentSelectedOuterwearId &&
+      validHiddenOuterwears.some((o) => o.id === currentSelectedOuterwearId)
+  );
+
+  const nextSelectedOuterwearId =
+    isInValidMatching || isInValidHiddenFallback
+      ? currentSelectedOuterwearId
+      : recommendedOuterwears[0]?.id ?? validHiddenOuterwears[0]?.id;
+
+  return {
+    recommendedOuterwears,
+    matchingOuterwears,
+    hiddenOuterwears,
+    scoredCandidates: matchingScored,
+    nextSelectedOuterwearId,
+  };
+}
+
+/**
+ * 羽織り起点モード Step 2a: 選択された羽織りに合う1枚ものトップス（最大3着）を選定する純粋関数。
+ * 羽織りとの相性NGは除外し、共通の有効パンツがないトップスはおすすめ枠・初期選択に残さない。
+ */
+export function selectRecommendedTopsForOuterwear(
+  params: SelectRecommendedTopsForOuterwearParams
+): TopsForOuterwearResult {
+  const {
+    outerwear,
+    shirts,
+    pants,
+    scene,
+    sleeveCategory,
+    wearHistory,
+    wifeNgPairs,
+    currentSelectedTopId,
+    todayStr = getTodayDateString(),
+    limit = 3,
+  } = params;
+
+  const activePants = pants.filter((p) => p.category === 'pants' && !p.archived);
+  const itemMap = new Map<string, ClosetItem>();
+  shirts.forEach((s) => itemMap.set(s.id, s));
+  activePants.forEach((p) => itemMap.set(p.id, p));
+
+  const sceneSingleTops = shirts.filter(
+    (s) =>
+      s.category === 'shirt' &&
+      !s.archived &&
+      !s.isOuterwear &&
+      s.id !== outerwear.id &&
+      isTopMatchingScene(s, scene)
+  );
+
+  const evaluateTop = (top: ClosetItem) => {
+    const isOuterTopNg = checkIsShirtPairNg(outerwear.id, top.id, itemMap, wifeNgPairs).isNg;
+    let commonValidPantsCount = 0;
+    let commonRecCount = 0;
+    let eitherRecCount = 0;
+
+    if (!isOuterTopNg) {
+      for (const p of activePants) {
+        if (scene === 'office' && p.dressScore < 3.0) continue;
+        if (checkIsNgPair(top.id, p.id, itemMap, wifeNgPairs).isNg) continue;
+        if (checkIsNgPair(outerwear.id, p.id, itemMap, wifeNgPairs).isNg) continue;
+
+        commonValidPantsCount++;
+        const topRec =
+          scene === 'office'
+            ? top.officeRecommendIds.includes(p.id) || p.officeRecommendIds.includes(top.id)
+            : top.remoteRecommendIds.includes(p.id) || p.remoteRecommendIds.includes(top.id);
+        const outerRec =
+          scene === 'office'
+            ? outerwear.officeRecommendIds.includes(p.id) ||
+              p.officeRecommendIds.includes(outerwear.id)
+            : outerwear.remoteRecommendIds.includes(p.id) ||
+              p.remoteRecommendIds.includes(outerwear.id);
+
+        if (topRec && outerRec) commonRecCount++;
+        else if (topRec || outerRec) eitherRecCount++;
+      }
+    }
+
+    const rotation = computeWearRotationMetrics({
+      itemId: top.id,
+      category: 'shirt',
+      wearHistory,
+      todayStr,
+    });
+    const sceneScore = (scene === 'office' ? top.dressScore : top.comfortScore) * 1.5;
+    const harmony = getLayeringHarmonyAdjustment(outerwear, top);
+    const compatBonus = commonRecCount > 0 ? 6 : eitherRecCount > 0 ? 3 : 0;
+    const priorityScore = sceneScore + rotation.rotationScore + harmony + compatBonus;
+
+    return {
+      scored: {
+        shirt: top,
+        coolingTier: rotation.coolingTier,
+        daysSinceLastWorn: rotation.daysSinceLastWorn,
+        recentWearCount: rotation.recentWearCount,
+        totalWearCount: rotation.totalWearCount,
+        priorityScore,
+      } satisfies RecommendedShirtScoredItem,
+      isOuterTopNg,
+      hasCommonValidPants: commonValidPantsCount > 0,
+      hasCommonRec: commonRecCount > 0,
+    };
+  };
+
+  type EvaluatedTop = ReturnType<typeof evaluateTop>;
+  const sortTops = (a: EvaluatedTop, b: EvaluatedTop) => {
+    if (a.hasCommonValidPants !== b.hasCommonValidPants) {
+      return a.hasCommonValidPants ? -1 : 1;
+    }
+    if (a.hasCommonRec !== b.hasCommonRec) {
+      return a.hasCommonRec ? -1 : 1;
+    }
+    if (a.scored.coolingTier !== b.scored.coolingTier) {
+      return a.scored.coolingTier - b.scored.coolingTier;
+    }
+    if (b.scored.priorityScore !== a.scored.priorityScore) {
+      return b.scored.priorityScore - a.scored.priorityScore;
+    }
+    return a.scored.shirt.id.localeCompare(b.scored.shirt.id, undefined, { numeric: true });
+  };
+
+  const matchingEvaluated = sceneSingleTops
+    .filter((s) => isShirtMatchingSleeveCategory(s, sleeveCategory))
+    .map(evaluateTop)
+    .filter((e) => !e.isOuterTopNg)
+    .sort(sortTops);
+
+  const hiddenEvaluated = sceneSingleTops
+    .filter((s) => !isShirtMatchingSleeveCategory(s, sleeveCategory))
+    .map(evaluateTop)
+    .filter((e) => !e.isOuterTopNg)
+    .sort(sortTops);
+
+  const scoredCandidates = matchingEvaluated.map((e) => e.scored);
+  const matchingTops = scoredCandidates.map((c) => c.shirt);
+  const hiddenTops = hiddenEvaluated.map((e) => e.scored.shirt);
+
+  const validMatchingTops = matchingEvaluated
+    .filter((e) => e.hasCommonValidPants)
+    .map((e) => e.scored.shirt);
+  const validHiddenTops = hiddenEvaluated
+    .filter((e) => e.hasCommonValidPants)
+    .map((e) => e.scored.shirt);
+
+  const recommendedTops = validMatchingTops.slice(0, limit);
+
+  const isInValidMatching = Boolean(
+    currentSelectedTopId && validMatchingTops.some((t) => t.id === currentSelectedTopId)
+  );
+  const isInValidHiddenFallback = Boolean(
+    validMatchingTops.length === 0 &&
+      currentSelectedTopId &&
+      validHiddenTops.some((t) => t.id === currentSelectedTopId)
+  );
+
+  const nextSelectedTopId =
+    isInValidMatching || isInValidHiddenFallback
+      ? currentSelectedTopId
+      : recommendedTops[0]?.id ?? validHiddenTops[0]?.id;
+
+  return {
+    recommendedTops,
+    matchingTops,
+    hiddenTops,
+    scoredCandidates,
+    nextSelectedTopId,
+  };
+}
+
+/**
+ * Step 3 羽織りピッカー用: 決定済みトップス＋パンツに合う羽織りのおすすめ（最大3着）・その他・NG羽織りを算出する純粋関数。
+ * パンツとのNGだけでなく、トップス×羽織り間のNG（ngIds / wifeNgPairs）もNGリストへ隔離しおすすめから除外する。
+ */
+export function recommendOuterwearsForOutfit(params: {
+  baseShirt: ClosetItem;
+  basePants: ClosetItem;
+  scene: SceneMode;
+  sleeveCategory: SleeveCategory;
+  availableOuterwears: ClosetItem[];
+  itemMap: Map<string, ClosetItem>;
+  wifeNgPairs: WifeNgPair[];
+  wearHistory: WearRecord[];
+  todayStr?: string;
+  limit?: number;
+}): OuterwearPickerRecommendationsResult {
+  const {
+    baseShirt,
+    basePants,
+    scene,
+    sleeveCategory,
+    availableOuterwears,
+    itemMap,
+    wifeNgPairs,
+    wearHistory,
+    todayStr = getTodayDateString(),
+    limit = 3,
+  } = params;
+
+  const matchingScored: (RecommendedOuterwearForOutfitItem & { _sceneFit: boolean })[] = [];
+  const hiddenScored: (RecommendedOuterwearForOutfitItem & { _sceneFit: boolean })[] = [];
+  const ngList: NgOuterwearCandidate[] = [];
+
+  for (const outer of availableOuterwears) {
+    if (outer.archived || !outer.isOuterwear || outer.id === baseShirt.id) continue;
+
+    const pantsNg = checkIsNgPair(outer.id, basePants.id, itemMap, wifeNgPairs);
+    const shirtNg = checkIsShirtPairNg(outer.id, baseShirt.id, itemMap, wifeNgPairs);
+    if (pantsNg.isNg || shirtNg.isNg) {
+      let reason = pantsNg.reason;
+      if (pantsNg.isNg && shirtNg.isNg) {
+        reason =
+          pantsNg.reason === shirtNg.reason
+            ? pantsNg.reason
+            : `トップス: ${shirtNg.reason} / パンツ: ${pantsNg.reason}`;
+      } else if (shirtNg.isNg) {
+        reason = `トップス（${baseShirt.name}）とNG: ${shirtNg.reason}`;
+      }
+      ngList.push({
+        outerwear: outer,
+        reason,
+        isWifeNg: pantsNg.isWifeNg || shirtNg.isWifeNg,
+      });
+      continue;
+    }
+
+    const isPrimaryRec = (
+      scene === 'office' ? outer.officeRecommendIds : outer.remoteRecommendIds
+    ).includes(basePants.id);
+    const isSecondaryRec = (
+      scene === 'office' ? basePants.officeRecommendIds : basePants.remoteRecommendIds
+    ).includes(outer.id);
+
+    const compatTier = isPrimaryRec ? 2 : isSecondaryRec ? 1 : 0;
+    const isSceneDressFit = scene === 'office' ? outer.dressScore >= 3.0 || compatTier > 0 : true;
+
+    const rotation = computeWearRotationMetrics({
+      itemId: outer.id,
+      category: 'shirt',
+      wearHistory,
+      todayStr,
+    });
+    const isYesterdayWorn = rotation.coolingTier === 2;
+    const compatBonus = isPrimaryRec ? 8 : isSecondaryRec ? 5 : 0;
+    const sceneScore = (scene === 'office' ? outer.dressScore : outer.comfortScore) * 1.5;
+    const harmony = getLayeringHarmonyAdjustment(outer, baseShirt);
+    const score = compatBonus + sceneScore + harmony + rotation.rotationScore;
+
+    let reasonLabel = '△ 着用可';
+    if (isPrimaryRec) {
+      reasonLabel = scene === 'office' ? '◎ 出社相性' : '○ 外出相性';
+    } else if (isSecondaryRec) {
+      reasonLabel = '○ 相性良好';
+    } else if (rotation.daysSinceLastWorn >= 14) {
+      reasonLabel = '✨ 久々の着用';
+    }
+
+    const item: RecommendedOuterwearForOutfitItem & { _sceneFit: boolean } = {
+      outerwear: outer,
+      isYesterdayWorn,
+      coolingTier: rotation.coolingTier,
+      compatTier,
+      score,
+      reasonLabel,
+      _sceneFit: isSceneDressFit,
+    };
+
+    if (isShirtMatchingSleeveCategory(outer, sleeveCategory)) {
+      matchingScored.push(item);
+    } else {
+      hiddenScored.push(item);
+    }
+  }
+
+  const sortFn = (
+    a: RecommendedOuterwearForOutfitItem & { _sceneFit: boolean },
+    b: RecommendedOuterwearForOutfitItem & { _sceneFit: boolean }
+  ) => {
+    if (a.isYesterdayWorn !== b.isYesterdayWorn) {
+      return a.isYesterdayWorn ? 1 : -1;
+    }
+    if (a.compatTier !== b.compatTier) {
+      return b.compatTier - a.compatTier;
+    }
+    if (a._sceneFit !== b._sceneFit) {
+      return a._sceneFit ? -1 : 1;
+    }
+    if (a.coolingTier !== b.coolingTier) {
+      return a.coolingTier - b.coolingTier;
+    }
+    if (b.score !== a.score) {
+      return b.score - a.score;
+    }
+    return a.outerwear.id.localeCompare(b.outerwear.id, undefined, { numeric: true });
+  };
+
+  matchingScored.sort(sortFn);
+  hiddenScored.sort(sortFn);
+
+  const stripInternal = ({
+    _sceneFit,
+    ...rest
+  }: RecommendedOuterwearForOutfitItem & { _sceneFit: boolean }): RecommendedOuterwearForOutfitItem =>
+    rest;
+
+  if (matchingScored.length > 0) {
+    return {
+      recommended: matchingScored.slice(0, limit).map(stripInternal),
+      otherMatching: matchingScored.slice(limit).map(stripInternal),
+      hiddenOk: hiddenScored.map(stripInternal),
+      ngList,
+      isUsingTempFallback: false,
+    };
+  }
+
+  return {
+    recommended: hiddenScored.slice(0, limit).map(stripInternal),
+    otherMatching: [],
+    hiddenOk: hiddenScored.slice(limit).map(stripInternal),
+    ngList,
+    isUsingTempFallback: hiddenScored.length > 0,
   };
 }

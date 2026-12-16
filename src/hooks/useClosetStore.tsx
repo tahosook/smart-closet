@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import {
   ClosetData,
   ClosetItem,
+  NgPantsCandidateResult,
   SceneMode,
   WearRecord,
   WifeNgPair,
@@ -46,6 +47,7 @@ import {
   mergeClosetDataWithWifeNg,
   checkIsNgPair,
   calculateRecommendationsForShirt,
+  calculateRecommendationsForOutfit,
 } from '../utils/recommendations';
 import { executeDuplicateMerge } from '../utils/duplicateMerge';
 import { applyRebuildDiffs } from '../utils/wardrobeRebuild';
@@ -95,7 +97,16 @@ export interface ClosetStoreContextType {
   getRecommendationsForShirt: (shirtId: string, scene: SceneMode) => {
     recommended: RecommendationResult[];
     otherOk: RecommendationResult[];
-    ngList: { pants: ClosetItem; reason: string; isWifeNg: boolean }[];
+    ngList: NgPantsCandidateResult[];
+  };
+  getRecommendationsForOutfit: (
+    shirtId: string,
+    scene: SceneMode,
+    outerwearId?: string
+  ) => {
+    recommended: RecommendationResult[];
+    otherOk: RecommendationResult[];
+    ngList: NgPantsCandidateResult[];
   };
   recordWear: (shirtId: string, pantsId: string, scene: SceneMode, dateStr?: string, outerwearId?: string) => void;
   updateTodayOuterwear: (outerwearId: string | undefined) => void;
@@ -360,10 +371,29 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         itemMap,
         pants,
         wifeNgPairs,
-        yesterdayWornPantsIds
+        yesterdayWornPantsIds,
+        wearHistory,
+        todayStr
       );
     },
-    [itemMap, pants, wifeNgPairs, yesterdayWornPantsIds]
+    [itemMap, pants, wifeNgPairs, yesterdayWornPantsIds, wearHistory, todayStr]
+  );
+
+  const getRecommendationsForOutfit = useCallback(
+    (shirtId: string, scene: SceneMode, outerwearId?: string) => {
+      return calculateRecommendationsForOutfit({
+        shirtId,
+        outerwearId,
+        scene,
+        itemMap,
+        pants,
+        wifeNgPairs,
+        yesterdayWornPantsIds,
+        wearHistory,
+        todayStr,
+      });
+    },
+    [itemMap, pants, wifeNgPairs, yesterdayWornPantsIds, wearHistory, todayStr]
   );
 
   // -------------------------------------------------------------
@@ -1333,6 +1363,7 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       lastSyncError,
       isNgPair,
       getRecommendationsForShirt,
+      getRecommendationsForOutfit,
       recordWear,
       updateTodayOuterwear,
       removeWearRecord,
@@ -1370,6 +1401,7 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       lastSyncError,
       isNgPair,
       getRecommendationsForShirt,
+      getRecommendationsForOutfit,
       recordWear,
       updateTodayOuterwear,
       removeWearRecord,

@@ -13,6 +13,7 @@ import {
   SceneMode,
   ClosetItem,
   SleeveCategory,
+  TodayStartMode,
 } from '../types/closet';
 import {
   selectRecommendedShirtsForToday,
@@ -20,6 +21,9 @@ import {
   getYesterdayWornOuterwearIds,
   shouldAutoOpenOuterwearPicker,
   resolveTodayTopSelection,
+  resolveTodayOuterwearSelection,
+  selectRecommendedTopsForOuterwear,
+  recommendOuterwearsForOutfit,
 } from '../utils/recommendations';
 import { useClosetStore } from '../hooks/useClosetStore';
 import { WeatherWidget, WeatherData } from './WeatherWidget';
@@ -33,11 +37,14 @@ import { OutfitDetailModal } from './OutfitDetailModal';
 export const TodayView: React.FC = () => {
   const {
     shirts,
+    pants,
     wearHistory,
+    wifeNgPairs,
     itemMap,
     todayRecord,
     yesterdayWornPantsIds,
     getRecommendationsForShirt,
+    getRecommendationsForOutfit,
     isNgPair,
     recordWear,
     updateTodayOuterwear,
@@ -45,20 +52,35 @@ export const TodayView: React.FC = () => {
     removeWifeNg,
   } = useClosetStore();
 
+  const activeOuterwears = useMemo(() => shirts.filter((s) => Boolean(s.isOuterwear)), [shirts]);
+  const [startMode, setStartMode] = useState<TodayStartMode>('top');
+  const effectiveStartMode: TodayStartMode = activeOuterwears.length > 0 ? startMode : 'top';
+
   const [scene, setScene] = useState<SceneMode>(todayRecord?.scene ?? 'office');
   const [sleeveCategory, setSleeveCategory] = useState<SleeveCategory>('long');
   const [showAllMatchingShirts, setShowAllMatchingShirts] = useState(false);
   const [showHiddenShirts, setShowHiddenShirts] = useState(false);
+  const [showAllMatchingOuterwears, setShowAllMatchingOuterwears] = useState(false);
+  const [showHiddenOuterwears, setShowHiddenOuterwears] = useState(false);
+  const [showAllTopsForOuterwear, setShowAllTopsForOuterwear] = useState(false);
+  const [showHiddenTopsForOuterwear, setShowHiddenTopsForOuterwear] = useState(false);
   const [showOtherPants, setShowOtherPants] = useState(false);
   const [showNgAccordion, setShowNgAccordion] = useState(false);
   const [isOuterwearPickerOpen, setIsOuterwearPickerOpen] = useState(false);
+  const [wifeNgTargetPrompt, setWifeNgTargetPrompt] = useState<{
+    top: ClosetItem;
+    outerwear: ClosetItem;
+    pants: ClosetItem;
+  } | null>(null);
   const [toastState, setToastState] = useState<{
     message: string;
     showOuterwearShortcut?: boolean;
   } | null>(null);
-  const [zoomItemPair, setZoomItemPair] = useState<{ shirt: ClosetItem; pants: ClosetItem } | null>(
-    null
-  );
+  const [zoomItemPair, setZoomItemPair] = useState<{
+    shirt: ClosetItem;
+    pants: ClosetItem;
+    outerwear?: ClosetItem;
+  } | null>(null);
   const [fullscreenViewer, setFullscreenViewer] = useState<{
     items: ClosetItem[];
     currentItemId: string;
@@ -75,12 +97,34 @@ export const TodayView: React.FC = () => {
     }
     const initialRecs = selectRecommendedShirtsForToday({
       shirts,
+      pants,
+      wifeNgPairs,
       sleeveCategory: 'long',
       scene: todayRecord?.scene ?? 'office',
       wearHistory,
       limit: 1,
     });
-    return initialRecs.recommendedShirts[0]?.id || shirts[0]?.id || 'S1';
+    return initialRecs.recommendedShirts[0]?.id || '';
+  });
+
+  const [selectedOuterwearId, setSelectedOuterwearId] = useState<string>(() => {
+    if (
+      todayRecord?.outerwearId &&
+      shirts.some((s) => s.id === todayRecord.outerwearId && Boolean(s.isOuterwear))
+    ) {
+      return todayRecord.outerwearId;
+    }
+    return '';
+  });
+
+  const [selectedTopForOuterwearId, setSelectedTopForOuterwearId] = useState<string>(() => {
+    if (
+      todayRecord?.shirtId &&
+      shirts.some((s) => s.id === todayRecord.shirtId && !s.isOuterwear)
+    ) {
+      return todayRecord.shirtId;
+    }
+    return '';
   });
 
   const handleSelectShirt = (shirtId: string) => {
@@ -122,18 +166,81 @@ export const TodayView: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!wifeNgTargetPrompt) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setWifeNgTargetPrompt(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [wifeNgTargetPrompt]);
+
   // 天気・シーン・着用履歴に基づくトップス候補と羽織り主役ルートの算出
   const todayTopSelection = useMemo(
     () =>
       resolveTodayTopSelection({
         shirts,
+        pants,
+        wifeNgPairs,
         scene,
         sleeveCategory,
         wearHistory,
         currentSelectedId: selectedShirtId,
       }),
-    [shirts, scene, sleeveCategory, wearHistory, selectedShirtId]
+    [shirts, pants, wifeNgPairs, scene, sleeveCategory, wearHistory, selectedShirtId]
   );
+
+  // 羽織り起点モード Step 1: おすすめ羽織り候補の算出
+  const todayOuterwearSelection = useMemo(
+    () =>
+      resolveTodayOuterwearSelection({
+        shirts,
+        pants,
+        scene,
+        sleeveCategory,
+        wearHistory,
+        wifeNgPairs,
+        currentSelectedOuterwearId: selectedOuterwearId,
+      }),
+    [shirts, pants, scene, sleeveCategory, wearHistory, wifeNgPairs, selectedOuterwearId]
+  );
+
+  const selectedStartingOuterwear = useMemo(() => {
+    if (activeOuterwears.length === 0) return undefined;
+    const explicit = selectedOuterwearId
+      ? activeOuterwears.find((o) => o.id === selectedOuterwearId)
+      : undefined;
+    if (explicit) return explicit;
+    return todayOuterwearSelection.nextSelectedOuterwearId
+      ? activeOuterwears.find((o) => o.id === todayOuterwearSelection.nextSelectedOuterwearId)
+      : undefined;
+  }, [activeOuterwears, selectedOuterwearId, todayOuterwearSelection.nextSelectedOuterwearId]);
+
+  // 羽織り起点モード Step 2a: 選択中羽織りに合う1枚ものトップス候補の算出
+  const topsForOuterwearSelection = useMemo(() => {
+    if (!selectedStartingOuterwear) return null;
+    return selectRecommendedTopsForOuterwear({
+      outerwear: selectedStartingOuterwear,
+      shirts,
+      pants,
+      scene,
+      sleeveCategory,
+      wearHistory,
+      wifeNgPairs,
+      currentSelectedTopId: selectedTopForOuterwearId,
+    });
+  }, [
+    selectedStartingOuterwear,
+    shirts,
+    pants,
+    scene,
+    sleeveCategory,
+    wearHistory,
+    wifeNgPairs,
+    selectedTopForOuterwearId,
+  ]);
 
   const {
     recommendedShirts,
@@ -150,17 +257,132 @@ export const TodayView: React.FC = () => {
     (targetScene: SceneMode, targetSleeveCategory: SleeveCategory) => {
       const nextResult = resolveTodayTopSelection({
         shirts,
+        pants,
+        wifeNgPairs,
         scene: targetScene,
         sleeveCategory: targetSleeveCategory,
         wearHistory,
         currentSelectedId: selectedShirtId,
       });
-      if (nextResult.nextSelectedShirtId && nextResult.nextSelectedShirtId !== selectedShirtId) {
-        setSelectedShirtId(nextResult.nextSelectedShirtId);
+      if ((nextResult.nextSelectedShirtId ?? '') !== selectedShirtId) {
+        setSelectedShirtId(nextResult.nextSelectedShirtId ?? '');
+      }
+
+      const nextOuterRes = resolveTodayOuterwearSelection({
+        shirts,
+        pants,
+        scene: targetScene,
+        sleeveCategory: targetSleeveCategory,
+        wearHistory,
+        wifeNgPairs,
+        currentSelectedOuterwearId: selectedOuterwearId,
+      });
+      const resolvedOuterId = nextOuterRes.nextSelectedOuterwearId ?? '';
+      if (resolvedOuterId !== selectedOuterwearId) {
+        setSelectedOuterwearId(resolvedOuterId);
+      }
+
+      const targetOuter = resolvedOuterId ? shirts.find((s) => s.id === resolvedOuterId) : undefined;
+      if (targetOuter) {
+        const nextTopForOuterRes = selectRecommendedTopsForOuterwear({
+          outerwear: targetOuter,
+          shirts,
+          pants,
+          scene: targetScene,
+          sleeveCategory: targetSleeveCategory,
+          wearHistory,
+          wifeNgPairs,
+          currentSelectedTopId: selectedTopForOuterwearId,
+        });
+        if ((nextTopForOuterRes.nextSelectedTopId ?? '') !== selectedTopForOuterwearId) {
+          setSelectedTopForOuterwearId(nextTopForOuterRes.nextSelectedTopId ?? '');
+        }
+      } else if (selectedTopForOuterwearId !== '') {
+        setSelectedTopForOuterwearId('');
       }
     },
-    [shirts, wearHistory, selectedShirtId]
+    [
+      shirts,
+      pants,
+      wearHistory,
+      wifeNgPairs,
+      selectedShirtId,
+      selectedOuterwearId,
+      selectedTopForOuterwearId,
+    ]
   );
+
+  const handleSwitchStartMode = (nextMode: TodayStartMode) => {
+    if (nextMode === 'outerwear' && activeOuterwears.length === 0) return;
+    if (nextMode === 'outerwear') {
+      const preferredOuterId =
+        todayRecord?.outerwearId && activeOuterwears.some((o) => o.id === todayRecord.outerwearId)
+          ? todayRecord.outerwearId
+          : todayRecord?.shirtId && activeOuterwears.some((o) => o.id === todayRecord.shirtId)
+            ? todayRecord.shirtId
+            : undefined;
+      const outerRes = resolveTodayOuterwearSelection({
+        shirts,
+        pants,
+        scene,
+        sleeveCategory,
+        wearHistory,
+        wifeNgPairs,
+        currentSelectedOuterwearId: preferredOuterId ?? selectedOuterwearId,
+      });
+      const nextOuterId = outerRes.nextSelectedOuterwearId ?? '';
+      setSelectedOuterwearId(nextOuterId);
+      const nextOuter = nextOuterId ? shirts.find((s) => s.id === nextOuterId) : undefined;
+      if (nextOuter) {
+        const preferredTopId =
+          todayRecord?.outerwearId === nextOuter.id &&
+          shirts.some((s) => s.id === todayRecord.shirtId && !s.isOuterwear)
+            ? todayRecord.shirtId
+            : selectedTopForOuterwearId;
+        const topRes = selectRecommendedTopsForOuterwear({
+          outerwear: nextOuter,
+          shirts,
+          pants,
+          scene,
+          sleeveCategory,
+          wearHistory,
+          wifeNgPairs,
+          currentSelectedTopId: preferredTopId,
+        });
+        setSelectedTopForOuterwearId(topRes.nextSelectedTopId ?? '');
+      } else {
+        setSelectedTopForOuterwearId('');
+      }
+    }
+    setStartMode(nextMode);
+  };
+
+  const handleSelectStartingOuterwear = (outerId: string) => {
+    setSelectedOuterwearId(outerId);
+    const nextOuter = shirts.find((s) => s.id === outerId);
+    if (nextOuter) {
+      const topRes = selectRecommendedTopsForOuterwear({
+        outerwear: nextOuter,
+        shirts,
+        pants,
+        scene,
+        sleeveCategory,
+        wearHistory,
+        wifeNgPairs,
+      });
+      setSelectedTopForOuterwearId(topRes.nextSelectedTopId ?? '');
+    } else {
+      setSelectedTopForOuterwearId('');
+    }
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setTimeout(() => {
+        recommendationsRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }, 50);
+    }
+  };
 
   const handleSceneChange = (nextScene: SceneMode) => {
     setScene(nextScene);
@@ -180,14 +402,31 @@ export const TodayView: React.FC = () => {
     [ensureSelectionInPopulation, scene]
   );
 
-  const selectedShirt = useMemo(
-    () =>
-      shirts.find((s) => s.id === selectedShirtId) ||
-      matchingSingleShirts[0] ||
-      matchingOuterwearShirts[0] ||
-      shirts[0],
-    [selectedShirtId, shirts, matchingSingleShirts, matchingOuterwearShirts]
-  );
+  const selectedShirt = useMemo(() => {
+    const explicit = selectedShirtId ? shirts.find((s) => s.id === selectedShirtId) : undefined;
+    if (explicit) return explicit;
+    return todayTopSelection.nextSelectedShirtId
+      ? shirts.find((s) => s.id === todayTopSelection.nextSelectedShirtId)
+      : undefined;
+  }, [selectedShirtId, shirts, todayTopSelection.nextSelectedShirtId]);
+
+  const selectedTopForOuterwear = useMemo(() => {
+    if (!topsForOuterwearSelection) return undefined;
+    const selectableTops = [
+      ...topsForOuterwearSelection.matchingTops,
+      ...topsForOuterwearSelection.hiddenTops,
+    ];
+    const explicit = selectedTopForOuterwearId
+      ? selectableTops.find((t) => t.id === selectedTopForOuterwearId)
+      : undefined;
+    if (explicit) return explicit;
+    return topsForOuterwearSelection.nextSelectedTopId
+      ? selectableTops.find((t) => t.id === topsForOuterwearSelection.nextSelectedTopId)
+      : undefined;
+  }, [topsForOuterwearSelection, selectedTopForOuterwearId]);
+
+  const activePanelShirt =
+    effectiveStartMode === 'outerwear' ? selectedTopForOuterwear : selectedShirt;
 
   const totalMatchingTopCount = matchingSingleShirts.length + matchingOuterwearShirts.length;
   const totalHiddenTopCount = hiddenSingleShirts.length + hiddenOuterwearShirts.length;
@@ -200,6 +439,14 @@ export const TodayView: React.FC = () => {
   const allHiddenTops = useMemo(
     () => [...hiddenSingleShirts, ...hiddenOuterwearShirts],
     [hiddenSingleShirts, hiddenOuterwearShirts]
+  );
+
+  const isSelectedOuterwearHidden = useMemo(
+    () =>
+      selectedStartingOuterwear
+        ? todayOuterwearSelection.hiddenOuterwears.some((o) => o.id === selectedStartingOuterwear.id)
+        : false,
+    [todayOuterwearSelection.hiddenOuterwears, selectedStartingOuterwear]
   );
 
   const yesterdayWornOuterwearIds = useMemo(
@@ -217,6 +464,30 @@ export const TodayView: React.FC = () => {
     () => (todayShirt ? getAvailableOuterwearsForTop(shirts, todayShirt.id) : []),
     [shirts, todayShirt]
   );
+
+  const outerwearPickerRecommendations = useMemo(() => {
+    if (!todayShirt || !todayPants) return null;
+    return recommendOuterwearsForOutfit({
+      baseShirt: todayShirt,
+      basePants: todayPants,
+      scene: todayRecord?.scene ?? scene,
+      sleeveCategory,
+      availableOuterwears: todayAvailableOuterwears,
+      itemMap,
+      wifeNgPairs,
+      wearHistory,
+    });
+  }, [
+    todayShirt,
+    todayPants,
+    todayRecord?.scene,
+    scene,
+    sleeveCategory,
+    todayAvailableOuterwears,
+    itemMap,
+    wifeNgPairs,
+    wearHistory,
+  ]);
 
   const selectedShirtAvailableOuterwears = useMemo(
     () => (selectedShirt ? getAvailableOuterwearsForTop(shirts, selectedShirt.id) : []),
@@ -251,21 +522,40 @@ export const TodayView: React.FC = () => {
     [hiddenSingleShirts, hiddenOuterwearShirts, selectedShirt]
   );
 
-  const { recommended, otherOk, ngList } = useMemo(
-    () => (selectedShirt ? getRecommendationsForShirt(selectedShirt.id, scene) : { recommended: [], otherOk: [], ngList: [] }),
-    [getRecommendationsForShirt, selectedShirt, scene]
-  );
+  const { recommended, otherOk, ngList } = useMemo(() => {
+    if (effectiveStartMode === 'outerwear' && selectedStartingOuterwear && activePanelShirt) {
+      return getRecommendationsForOutfit(
+        activePanelShirt.id,
+        scene,
+        selectedStartingOuterwear.id
+      );
+    }
+    return selectedShirt
+      ? getRecommendationsForShirt(selectedShirt.id, scene)
+      : { recommended: [], otherOk: [], ngList: [] };
+  }, [
+    effectiveStartMode,
+    selectedStartingOuterwear,
+    activePanelShirt,
+    getRecommendationsForOutfit,
+    getRecommendationsForShirt,
+    selectedShirt,
+    scene,
+  ]);
 
-  // If today's chosen pants is in NG list for this shirt, auto-expand so user knows what's selected
+  // If today's chosen pants is in NG list for this outfit, auto-expand so user knows what's selected
   const isSelectedPantsInNg = useMemo(
     () =>
       Boolean(
         todayRecord &&
-          selectedShirt &&
-          todayRecord.shirtId === selectedShirt.id &&
+          activePanelShirt &&
+          todayRecord.shirtId === activePanelShirt.id &&
+          (effectiveStartMode !== 'outerwear' ||
+            !selectedStartingOuterwear ||
+            todayRecord.outerwearId === selectedStartingOuterwear.id) &&
           ngList.some((item) => item.pants.id === todayRecord.pantsId)
       ),
-    [todayRecord, selectedShirt?.id, ngList]
+    [todayRecord, activePanelShirt?.id, effectiveStartMode, selectedStartingOuterwear?.id, ngList]
   );
 
   // Auto-expand NG accordion once when selected shirt's worn pants is in NG list,
@@ -280,6 +570,22 @@ export const TodayView: React.FC = () => {
   const remainingRecommendations = recommended.slice(3);
 
   const handleSelectWear = (pantsItem: ClosetItem) => {
+    if (effectiveStartMode === 'outerwear' && selectedStartingOuterwear && selectedTopForOuterwear) {
+      recordWear(
+        selectedTopForOuterwear.id,
+        pantsItem.id,
+        scene,
+        undefined,
+        selectedStartingOuterwear.id
+      );
+      showToast(
+        `✅ 今日のコーデ「${selectedTopForOuterwear.name} × ${pantsItem.name} ＋ 🧥 ${selectedStartingOuterwear.name}」を決定しました！`
+      );
+      return;
+    }
+
+    if (!selectedShirt) return;
+
     const isSameShirtAsToday = Boolean(todayRecord && todayRecord.shirtId === selectedShirt.id);
     const preservedOuterwearId = isSameShirtAsToday ? todayRecord?.outerwearId : undefined;
     const validPreservedOuterwearId =
@@ -317,7 +623,9 @@ export const TodayView: React.FC = () => {
   };
 
   const zoomOuterwear = useMemo(() => {
-    if (!zoomItemPair || !todayRecord?.outerwearId) return undefined;
+    if (!zoomItemPair) return undefined;
+    if (zoomItemPair.outerwear) return zoomItemPair.outerwear;
+    if (!todayRecord?.outerwearId) return undefined;
     if (
       todayRecord.shirtId !== zoomItemPair.shirt.id ||
       todayRecord.pantsId !== zoomItemPair.pants.id
@@ -327,19 +635,81 @@ export const TodayView: React.FC = () => {
     return itemMap.get(todayRecord.outerwearId);
   }, [zoomItemPair, todayRecord, itemMap]);
 
-  const zoomPairNgStatus = useMemo(
-    () => (zoomItemPair ? isNgPair(zoomItemPair.shirt.id, zoomItemPair.pants.id) : null),
-    [zoomItemPair, isNgPair]
-  );
+  const zoomPairNgStatus = useMemo(() => {
+    if (!zoomItemPair) return null;
+    const shirtNg = isNgPair(zoomItemPair.shirt.id, zoomItemPair.pants.id);
+    const outerNg =
+      zoomOuterwear && zoomOuterwear.id !== zoomItemPair.shirt.id
+        ? isNgPair(zoomOuterwear.id, zoomItemPair.pants.id)
+        : { isNg: false, reason: '', isWifeNg: false };
+
+    if (!shirtNg.isNg && !outerNg.isNg) {
+      return shirtNg;
+    }
+    let reason = shirtNg.reason;
+    if (shirtNg.isNg && outerNg.isNg) {
+      reason =
+        shirtNg.reason === outerNg.reason
+          ? shirtNg.reason
+          : `トップス: ${shirtNg.reason} / 羽織り: ${outerNg.reason}`;
+    } else if (outerNg.isNg && zoomOuterwear) {
+      reason = `羽織り（${zoomOuterwear.name}）: ${outerNg.reason}`;
+    }
+    return {
+      isNg: true,
+      isWifeNg: shirtNg.isWifeNg || outerNg.isWifeNg,
+      reason,
+    };
+  }, [zoomItemPair, zoomOuterwear, isNgPair]);
 
   const handleRegisterWifeNg = (pantsItem: ClosetItem) => {
+    if (
+      effectiveStartMode === 'outerwear' &&
+      selectedStartingOuterwear &&
+      selectedTopForOuterwear
+    ) {
+      setWifeNgTargetPrompt({
+        top: selectedTopForOuterwear,
+        outerwear: selectedStartingOuterwear,
+        pants: pantsItem,
+      });
+      return;
+    }
+    if (!selectedShirt) return;
     registerWifeNg(selectedShirt.id, pantsItem.id);
     showToast(`🚨「${selectedShirt.name} × ${pantsItem.name}」を奥様NGに登録しました`);
   };
 
+  const handleConfirmWifeNgTarget = (target: 'top' | 'outerwear' | 'both') => {
+    if (!wifeNgTargetPrompt) return;
+    const { top, outerwear, pants: pantsItem } = wifeNgTargetPrompt;
+    if (target === 'top') {
+      registerWifeNg(top.id, pantsItem.id);
+      showToast(`🚨「${top.name} × ${pantsItem.name}」を奥様NGに登録しました`);
+    } else if (target === 'outerwear') {
+      registerWifeNg(outerwear.id, pantsItem.id);
+      showToast(`🚨「${outerwear.name} × ${pantsItem.name}」を奥様NGに登録しました`);
+    } else {
+      registerWifeNg(top.id, pantsItem.id);
+      registerWifeNg(outerwear.id, pantsItem.id);
+      showToast(
+        `🚨「${top.name} × ${pantsItem.name}」および「${outerwear.name} × ${pantsItem.name}」を奥様NGに登録しました`
+      );
+    }
+    setWifeNgTargetPrompt(null);
+  };
+
   const handleRemoveWifeNg = (pantsItem: ClosetItem) => {
-    removeWifeNg(selectedShirt.id, pantsItem.id);
-    showToast(`「${selectedShirt.name} × ${pantsItem.name}」の奥様NGを解除しました`);
+    const targetTop = activePanelShirt || selectedShirt;
+    if (!targetTop) return;
+    removeWifeNg(targetTop.id, pantsItem.id);
+    showToast(`「${targetTop.name} × ${pantsItem.name}」の奥様NGを解除しました`);
+  };
+
+  const handleRemoveOuterwearWifeNg = (pantsItem: ClosetItem) => {
+    if (!selectedStartingOuterwear) return;
+    removeWifeNg(selectedStartingOuterwear.id, pantsItem.id);
+    showToast(`「${selectedStartingOuterwear.name} × ${pantsItem.name}」の奥様NGを解除しました`);
   };
 
   if (shirts.length === 0) {
@@ -358,7 +728,7 @@ export const TodayView: React.FC = () => {
     <GarmentSelectCard
       key={shirt.id}
       item={shirt}
-      isSelected={shirt.id === selectedShirt.id}
+      isSelected={shirt.id === selectedShirt?.id}
       onSelect={() => handleSelectShirt(shirt.id)}
       onZoom={() =>
         setFullscreenViewer({
@@ -537,146 +907,339 @@ export const TodayView: React.FC = () => {
         </div>
       )}
 
-      {/* 3. Step 1: Tops Grid (Single-piece recommendations default, outerwear-as-main inside expand) */}
+      {/* 3. Step 1: Start Mode Switcher + Top or Outerwear Grid */}
       <section ref={shirtSectionRef} className="scroll-mt-16 space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-sm font-bold text-slate-200 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-            <span>今日のトップスを選ぶ（1タップ）</span>
-          </h2>
-          <span className="text-xs text-blue-400 font-medium">
-            {!showAllMatchingShirts && canExpandAllMatchingTops
-              ? `おすすめ ${recommendedShirts.length}着 / 気温適合 ${totalMatchingTopCount}着`
-              : `気温に最適 ${totalMatchingTopCount}着`}
-          </span>
-        </div>
-
-        {/* Default View: Recommended Single-Piece Tops (Max 3) */}
-        {!showAllMatchingShirts ? (
-          recommendedShirts.length > 0 ? (
-            <div className="grid grid-cols-3 gap-2">
-              {recommendedShirts.map((shirt) => renderTopCard(shirt, recommendedShirts, false))}
-            </div>
-          ) : (
-            <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-400 text-center">
-              この条件のおすすめ1枚ものはありません。下のボタンから他のトップスを選べます。
-            </div>
-          )
-        ) : (
-          <div className="space-y-3">
-            {/* Expanded Section 1: Single-Piece Tops */}
-            {matchingSingleShirts.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-bold text-slate-300 px-1">
-                  👔 1枚もの（気温適合 {matchingSingleShirts.length}着）
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {matchingSingleShirts.map((shirt) => renderTopCard(shirt, allMatchingTops, false))}
-                </div>
-              </div>
-            )}
-
-            {/* Expanded Section 2: Outerwear as Main Top */}
-            {matchingOuterwearShirts.length > 0 && (
-              <div className="pt-2 border-t border-slate-800 space-y-1.5">
-                <div className="px-1 space-y-0.5">
-                  <div className="text-[11px] font-bold text-indigo-300">
-                    🧥 羽織りを主役トップスとして選ぶ（{matchingOuterwearShirts.length}着）
-                  </div>
-                  <p className="text-[10px] text-slate-400">
-                    ※ インナーの上から羽織りを1枚で着てパンツを合わせる場合
-                  </p>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {matchingOuterwearShirts.map((shirt) => renderTopCard(shirt, allMatchingTops, false))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* All Matching Tops Expand Toggle (Bar 1 - Retained) */}
-        {canExpandAllMatchingTops && (
-          <div className="pt-0.5">
+        {activeOuterwears.length > 0 && (
+          <div className="bg-slate-800/90 p-1 rounded-xl sm:rounded-2xl border border-slate-700/80 flex shadow-md">
             <button
               type="button"
-              onClick={() => setShowAllMatchingShirts(!showAllMatchingShirts)}
-              className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 text-[11px] font-medium text-slate-300 hover:text-white flex items-center justify-between transition-colors active:scale-[0.99]"
+              onClick={() => handleSwitchStartMode('top')}
+              className={`flex-1 min-h-[44px] py-2 px-2.5 rounded-lg sm:rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                effectiveStartMode === 'top'
+                  ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
             >
-              <div className="flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-                <span>
-                  {showAllMatchingShirts
-                    ? '✨ おすすめのトップスに絞る'
-                    : `👕 気温に合うトップスを全部見る（全${totalMatchingTopCount}着）`}
-                </span>
-              </div>
-              {showAllMatchingShirts ? (
-                <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-              )}
+              <span>👔 トップスから</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchStartMode('outerwear')}
+              className={`flex-1 min-h-[44px] py-2 px-2.5 rounded-lg sm:rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                effectiveStartMode === 'outerwear'
+                  ? 'bg-amber-500 text-slate-950 shadow-lg shadow-amber-900/30'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span>🧥 羽織りから</span>
             </button>
           </div>
         )}
 
-        {/* Hidden Tops Accordion Toggle (Bar 2 - Retained) */}
-        {totalHiddenTopCount > 0 && (
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={() => setShowHiddenShirts(!showHiddenShirts)}
-              className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 text-[11px] font-medium text-slate-400 hover:text-slate-200 flex items-center justify-between transition-colors"
-            >
-              <div className="flex items-center gap-1.5">
-                <Thermometer className="w-3.5 h-3.5 text-slate-500" />
-                <span>
-                  {showHiddenShirts || isSelectedShirtHidden
-                    ? '気温外のトップスを折りたたむ'
-                    : `今日の気温外のトップスも見る（${totalHiddenTopCount}着）`}
-                </span>
-              </div>
-              {showHiddenShirts || isSelectedShirtHidden ? (
-                <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-              )}
-            </button>
+        {effectiveStartMode === 'top' ? (
+          <>
+            <div className="flex items-center justify-between px-1">
+              <h2 className="text-sm font-bold text-slate-200 flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                <span>今日のトップスを選ぶ（1タップ）</span>
+              </h2>
+              <span className="text-xs text-blue-400 font-medium">
+                {!showAllMatchingShirts && canExpandAllMatchingTops
+                  ? `おすすめ ${recommendedShirts.length}着 / 気温適合 ${totalMatchingTopCount}着`
+                  : `気温に最適 ${totalMatchingTopCount}着`}
+              </span>
+            </div>
 
-            {(showHiddenShirts || isSelectedShirtHidden) && (
-              <div className="mt-2 p-2.5 bg-slate-900/60 rounded-xl border border-slate-800 space-y-3">
-                <div className="text-[10px] text-slate-400 font-semibold px-1">
-                  ※ 気温目安に合っていませんが、タップすれば選択できます
+            {/* Default View: Recommended Single-Piece Tops (Max 3) */}
+            {!showAllMatchingShirts ? (
+              recommendedShirts.length > 0 ? (
+                <div className="grid grid-cols-3 gap-2">
+                  {recommendedShirts.map((shirt) => renderTopCard(shirt, recommendedShirts, false))}
                 </div>
-                {hiddenSingleShirts.length > 0 && (
-                  <div className="grid grid-cols-3 gap-2">
-                    {hiddenSingleShirts.map((shirt) => renderTopCard(shirt, allHiddenTops, true))}
-                  </div>
-                )}
-                {hiddenOuterwearShirts.length > 0 && (
-                  <div
-                    className={`space-y-1.5 ${
-                      hiddenSingleShirts.length > 0 ? 'pt-2 border-t border-slate-800' : ''
-                    }`}
-                  >
-                    <div className="text-[10px] font-bold text-indigo-300 px-1">
-                      🧥 気温外の羽織りを主役トップスとして選ぶ（{hiddenOuterwearShirts.length}着）
+              ) : (
+                <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-400 text-center">
+                  この条件のおすすめ1枚ものはありません。下のボタンから他のトップスを選べます。
+                </div>
+              )
+            ) : (
+              <div className="space-y-3">
+                {/* Expanded Section 1: Single-Piece Tops */}
+                {matchingSingleShirts.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-bold text-slate-300 px-1">
+                      👔 1枚もの（気温適合 {matchingSingleShirts.length}着）
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      {hiddenOuterwearShirts.map((shirt) => renderTopCard(shirt, allHiddenTops, true))}
+                      {matchingSingleShirts.map((shirt) => renderTopCard(shirt, allMatchingTops, false))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Expanded Section 2: Outerwear as Main Top */}
+                {matchingOuterwearShirts.length > 0 && (
+                  <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                    <div className="px-1 space-y-0.5">
+                      <div className="text-[11px] font-bold text-indigo-300">
+                        🧥 羽織りを主役トップスとして選ぶ（{matchingOuterwearShirts.length}着）
+                      </div>
+                      <p className="text-[10px] text-slate-400">
+                        ※ インナーの上から羽織りを1枚で着てパンツを合わせる場合
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {matchingOuterwearShirts.map((shirt) => renderTopCard(shirt, allMatchingTops, false))}
                     </div>
                   </div>
                 )}
               </div>
             )}
-          </div>
+
+            {/* All Matching Tops Expand Toggle (Bar 1 - Retained) */}
+            {canExpandAllMatchingTops && (
+              <div className="pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setShowAllMatchingShirts(!showAllMatchingShirts)}
+                  className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 text-[11px] font-medium text-slate-300 hover:text-white flex items-center justify-between transition-colors active:scale-[0.99]"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                    <span>
+                      {showAllMatchingShirts
+                        ? '✨ おすすめのトップスに絞る'
+                        : `👕 気温に合うトップスを全部見る（全${totalMatchingTopCount}着）`}
+                    </span>
+                  </div>
+                  {showAllMatchingShirts ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* Hidden Tops Accordion Toggle (Bar 2 - Retained) */}
+            {totalHiddenTopCount > 0 && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowHiddenShirts(!showHiddenShirts)}
+                  className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 text-[11px] font-medium text-slate-400 hover:text-slate-200 flex items-center justify-between transition-colors"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <Thermometer className="w-3.5 h-3.5 text-slate-500" />
+                    <span>
+                      {showHiddenShirts || isSelectedShirtHidden
+                        ? '気温外のトップスを折りたたむ'
+                        : `今日の気温外のトップスも見る（${totalHiddenTopCount}着）`}
+                    </span>
+                  </div>
+                  {showHiddenShirts || isSelectedShirtHidden ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+
+                {(showHiddenShirts || isSelectedShirtHidden) && (
+                  <div className="mt-2 p-2.5 bg-slate-900/60 rounded-xl border border-slate-800 space-y-3">
+                    <div className="text-[10px] text-slate-400 font-semibold px-1">
+                      ※ 気温目安に合っていませんが、タップすれば選択できます
+                    </div>
+                    {hiddenSingleShirts.length > 0 && (
+                      <div className="grid grid-cols-3 gap-2">
+                        {hiddenSingleShirts.map((shirt) => renderTopCard(shirt, allHiddenTops, true))}
+                      </div>
+                    )}
+                    {hiddenOuterwearShirts.length > 0 && (
+                      <div
+                        className={`space-y-1.5 ${
+                          hiddenSingleShirts.length > 0 ? 'pt-2 border-t border-slate-800' : ''
+                        }`}
+                      >
+                        <div className="text-[10px] font-bold text-indigo-300 px-1">
+                          🧥 気温外の羽織りを主役トップスとして選ぶ（{hiddenOuterwearShirts.length}着）
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          {hiddenOuterwearShirts.map((shirt) => renderTopCard(shirt, allHiddenTops, true))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="flex items-center justify-between px-1">
+              <h2 className="text-sm font-bold text-slate-200 flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span>今日の羽織りを選ぶ（1タップ）</span>
+              </h2>
+              <span className="text-xs text-amber-300 font-medium">
+                {!showAllMatchingOuterwears &&
+                todayOuterwearSelection.matchingOuterwears.length >
+                  todayOuterwearSelection.recommendedOuterwears.length
+                  ? `おすすめ ${todayOuterwearSelection.recommendedOuterwears.length}着 / 気温適合 ${todayOuterwearSelection.matchingOuterwears.length}着`
+                  : `気温に最適 ${todayOuterwearSelection.matchingOuterwears.length}着`}
+              </span>
+            </div>
+
+            {!showAllMatchingOuterwears ? (
+              todayOuterwearSelection.recommendedOuterwears.length > 0 ? (
+                <div className="grid grid-cols-3 gap-2">
+                  {todayOuterwearSelection.recommendedOuterwears.map((outer, idx) => (
+                    <GarmentSelectCard
+                      key={outer.id}
+                      item={outer}
+                      isSelected={outer.id === selectedStartingOuterwear?.id}
+                      onSelect={() => handleSelectStartingOuterwear(outer.id)}
+                      onZoom={() =>
+                        setFullscreenViewer({
+                          items: todayOuterwearSelection.recommendedOuterwears,
+                          currentItemId: outer.id,
+                        })
+                      }
+                      accentTone="amber"
+                      showColor
+                      rankBadge={['🥇 第1候補', '🥈 第2候補', '🥉 第3候補'][idx]}
+                      isYesterdayWorn={yesterdayWornOuterwearIds.has(outer.id)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-400 text-center">
+                  今日の気温に合う羽織りがありません。下の「気温外の羽織りも見る」から選べます。
+                </div>
+              )
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                {todayOuterwearSelection.matchingOuterwears.map((outer) => (
+                  <GarmentSelectCard
+                    key={outer.id}
+                    item={outer}
+                    isSelected={outer.id === selectedStartingOuterwear?.id}
+                    onSelect={() => handleSelectStartingOuterwear(outer.id)}
+                    onZoom={() =>
+                      setFullscreenViewer({
+                        items: todayOuterwearSelection.matchingOuterwears,
+                        currentItemId: outer.id,
+                      })
+                    }
+                    accentTone="amber"
+                    showColor
+                    isYesterdayWorn={yesterdayWornOuterwearIds.has(outer.id)}
+                  />
+                ))}
+              </div>
+            )}
+
+            {todayOuterwearSelection.matchingOuterwears.length >
+              todayOuterwearSelection.recommendedOuterwears.length && (
+              <div className="pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setShowAllMatchingOuterwears(!showAllMatchingOuterwears)}
+                  className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 text-[11px] font-medium text-slate-300 hover:text-white flex items-center justify-between transition-colors active:scale-[0.99]"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                    <span>
+                      {showAllMatchingOuterwears
+                        ? '✨ おすすめの羽織りに絞る'
+                        : `🧥 気温に合う羽織りを全部見る（全${todayOuterwearSelection.matchingOuterwears.length}着）`}
+                    </span>
+                  </div>
+                  {showAllMatchingOuterwears ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+              </div>
+            )}
+
+            {todayOuterwearSelection.hiddenOuterwears.length > 0 && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowHiddenOuterwears(!showHiddenOuterwears)}
+                  className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 text-[11px] font-medium text-slate-400 hover:text-slate-200 flex items-center justify-between transition-colors"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <Thermometer className="w-3.5 h-3.5 text-slate-500" />
+                    <span>
+                      {showHiddenOuterwears || isSelectedOuterwearHidden
+                        ? '気温外の羽織りを折りたたむ'
+                        : `今日の気温外の羽織りも見る（${todayOuterwearSelection.hiddenOuterwears.length}着）`}
+                    </span>
+                  </div>
+                  {showHiddenOuterwears || isSelectedOuterwearHidden ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+
+                {(showHiddenOuterwears || isSelectedOuterwearHidden) && (
+                  <div className="mt-2 p-2.5 bg-slate-900/60 rounded-xl border border-slate-800 space-y-2">
+                    <div className="text-[10px] text-slate-400 font-semibold px-1">
+                      ※ 気温目安に合っていませんが、タップすれば選択できます
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {todayOuterwearSelection.hiddenOuterwears.map((outer) => (
+                        <GarmentSelectCard
+                          key={outer.id}
+                          item={outer}
+                          isSelected={outer.id === selectedStartingOuterwear?.id}
+                          onSelect={() => handleSelectStartingOuterwear(outer.id)}
+                          onZoom={() =>
+                            setFullscreenViewer({
+                              items: todayOuterwearSelection.hiddenOuterwears,
+                              currentItemId: outer.id,
+                            })
+                          }
+                          accentTone="amber"
+                          muted
+                          showColor
+                          isYesterdayWorn={yesterdayWornOuterwearIds.has(outer.id)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </section>
         </div>
 
         {/* Right Pane (Desktop 7 cols): Instant Pants Decision Panel, Other Pants, NG List */}
         <TodayPantsPanel
-          selectedShirt={selectedShirt}
+          selectedShirt={activePanelShirt}
+          startMode={effectiveStartMode}
+          selectedOuterwear={
+            effectiveStartMode === 'outerwear' ? selectedStartingOuterwear : undefined
+          }
+          outerwearTopSelection={
+            effectiveStartMode === 'outerwear' && topsForOuterwearSelection
+              ? {
+                  recommendedTops: topsForOuterwearSelection.recommendedTops,
+                  matchingTops: topsForOuterwearSelection.matchingTops,
+                  hiddenTops: topsForOuterwearSelection.hiddenTops,
+                  showAllTops: showAllTopsForOuterwear,
+                  onToggleShowAllTops: () => setShowAllTopsForOuterwear((prev) => !prev),
+                  showHiddenTops: showHiddenTopsForOuterwear,
+                  onToggleShowHiddenTops: () => setShowHiddenTopsForOuterwear((prev) => !prev),
+                  onSelectTop: (topId) => setSelectedTopForOuterwearId(topId),
+                  onZoomTop: (items, currentItemId) =>
+                    setFullscreenViewer({ items, currentItemId }),
+                }
+              : undefined
+          }
           todayRecord={todayRecord}
           todayOuterwear={todayOuterwear}
           todayAvailableOuterwearsCount={todayAvailableOuterwears.length}
@@ -696,6 +1259,7 @@ export const TodayView: React.FC = () => {
           onSelectWear={handleSelectWear}
           onRegisterWifeNg={handleRegisterWifeNg}
           onRemoveWifeNg={handleRemoveWifeNg}
+          onRemoveOuterwearWifeNg={handleRemoveOuterwearWifeNg}
           onOpenOuterwearPicker={handleOpenOuterwearPicker}
           onClearTodayOuterwear={handleClearTodayOuterwear}
         />
@@ -732,17 +1296,91 @@ export const TodayView: React.FC = () => {
       )}
 
       {/* Step 3: Outerwear Picker Modal / Bottom Sheet */}
-      {todayRecord && todayShirt && todayPants && (
+      {todayRecord && todayShirt && todayPants && outerwearPickerRecommendations && (
         <OuterwearPickerModal
           isOpen={isOuterwearPickerOpen}
           onClose={() => setIsOuterwearPickerOpen(false)}
           baseShirt={todayShirt}
           basePants={todayPants}
-          availableOuterwears={todayAvailableOuterwears}
+          recommendations={outerwearPickerRecommendations}
           selectedOuterwearId={todayRecord.outerwearId}
-          yesterdayWornOuterwearIds={yesterdayWornOuterwearIds}
           onSelectOuterwear={handleSelectPickerOuterwear}
         />
+      )}
+
+      {/* Outerwear-First Mode: Wife NG Target Selection Modal */}
+      {wifeNgTargetPrompt && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="wife-ng-target-title"
+          onClick={() => setWifeNgTargetPrompt(null)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm sm:p-4 animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md bg-slate-900 border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-3xl p-5 space-y-3.5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 id="wife-ng-target-title" className="text-sm font-bold text-white">
+                  🚨 奥様NGの対象を選択
+                </h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  「{wifeNgTargetPrompt.pants.name}」と NG にする組み合わせを選んでください。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWifeNgTargetPrompt(null)}
+                className="min-w-[44px] min-h-[44px] -mt-1 -mr-1 flex items-center justify-center rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+                aria-label="閉じる"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => handleConfirmWifeNgTarget('top')}
+                className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-700/60 text-left transition-colors"
+              >
+                <div className="text-xs font-bold text-blue-300">👔 トップス × パンツ</div>
+                <div className="text-xs text-slate-200 mt-0.5 truncate">
+                  {wifeNgTargetPrompt.top.name} × {wifeNgTargetPrompt.pants.name}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleConfirmWifeNgTarget('outerwear')}
+                className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-700/60 text-left transition-colors"
+              >
+                <div className="text-xs font-bold text-amber-300">🧥 羽織り × パンツ</div>
+                <div className="text-xs text-slate-200 mt-0.5 truncate">
+                  {wifeNgTargetPrompt.outerwear.name} × {wifeNgTargetPrompt.pants.name}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleConfirmWifeNgTarget('both')}
+                className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-rose-950/50 hover:bg-rose-900/70 border border-rose-800/60 text-xs font-bold text-rose-200 text-center transition-colors"
+              >
+                両方とも奥様NGに登録
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setWifeNgTargetPrompt(null)}
+              className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-800/60 hover:bg-slate-800 text-xs font-semibold text-slate-300 border border-slate-700/60 transition-colors"
+            >
+              キャンセル
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
