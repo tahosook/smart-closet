@@ -1,8 +1,11 @@
 # Smart Closet リファクタリング完了後 再監査レポート（2026-12-11）
 
+> [!NOTE]
+> **対応状況:** 本レポートの指摘 F-1〜F-6 は 3 本の PR（PR #74: F-1、PR #75: F-3〜F-5、本 PR: F-2＋F-6）ですべて対応完了しています。
+
 - **監査対象:** `main` ブランチ（`1671c95` — Step 1〜5 全 14 本 PR #59〜#72 マージ完了 ＆ GAS 本番 `@9` 再デプロイ後）
 - **監査観点:** (1) リファクタリングの残り・新規不具合 (2) ドキュメントと実装のドリフト (3) AI 開発コストの無駄
-- **精査基準:** 実際に起きる実害（データ損失・同期不整合・誤操作・具体的なトークン浪費）と対応コストの釣り合いで厳格に選別。前回監査（[CODEBASE_AUDIT_2026_12_10.md](./CODEBASE_AUDIT_2026_12_10.md)）と計画書（[REFACTORING_PLAN_2026_12.md](./REFACTORING_PLAN_2026_12.md)）の対応済み項目は再指摘せず、14 本の変更で新たに生まれた問題および残存する実害のみを対象とした。
+- **精査基準:** 実際に起きる実害（データ損失・同期不整合・誤操作・具体的なトークン浪費）と対応コストの釣り合いで厳格に選別。前回監査（[CODEBASE_AUDIT_2026_12_10.md](./archive/CODEBASE_AUDIT_2026_12_10.md)）と計画書（[REFACTORING_PLAN_2026_12.md](./archive/REFACTORING_PLAN_2026_12.md)）の対応済み項目は再指摘せず、14 本の変更で新たに生まれた問題および残存する実害のみを対象とした。
 - **成果物種別:** docs-only（コード変更なし）
 
 ---
@@ -72,7 +75,7 @@
      - [docs/SPECIFICATION.md](./SPECIFICATION.md#L277-L289)（§5）に画像エンドポイントおよび [gas/Code.gs](../gas/Code.gs#L1167-L1267) の `collectMatchingImageFiles`（`SUPPORTED_IMAGE_REGEX` 準拠で `.jpg/.jpeg/.png/.webp` 大文字小文字不問を一括 `setTrashed(true)`）の仕様記載がない。
   3. **分割後モジュール・子コンポーネント導線と表記のズレ（PR #65〜#71 起因）:**
      - [AGENTS.md](../AGENTS.md#L13-L24) の Layer Responsibilities に新設された `imageSyncService.ts`・`closetStoreHelpers.ts`・`useCopyFeedback.ts`・`fileReader.ts`・13 個の UI 子コンポーネント・`scripts/tests/` 単体実行コマンド・`test-gas-sync.mjs` が薄い互換ラッパーである旨、および共通部品 `GarmentSelectCard.tsx`（[.github/pull_request_template.md](../.github/pull_request_template.md#L14) も同様）が未記載。
-     - [docs/SPECIFICATION.md](./SPECIFICATION.md#L261) が旧 `src/utils/closetDomain.ts` を参照したまま（実体は [src/utils/recommendations.ts](../src/utils/recommendations.ts#L131)）。
+     - [docs/SPECIFICATION.md](./SPECIFICATION.md#L261) が旧互換ファサード `closetDomain.ts` を参照したまま（実体は [src/utils/recommendations.ts](../src/utils/recommendations.ts#L131)）。
      - [docs/SPECIFICATION.md](./SPECIFICATION.md#L60) の実寸目安例が廃止済みの `📏 W 82 / 股下 72cm` のまま（PR #71 で [formatGarmentMeasurements](../src/utils/garmentColors.ts#L287-L314) に統一され実画面は `📏 ウエスト82cm / 股下72cm`）。
      - [docs/SPECIFICATION.md](./SPECIFICATION.md#L206), [L217-L229](./SPECIFICATION.md#L217-L229) に画像同期サービス抽出、`WardrobeRebuildModal` のダークテーマ統一・`alert()` 廃止・`isMerging` 中クローズ抑止、全モーダル共通 `role="dialog"` / `Escape`（入れ子 `FullscreenPhotoViewer` 抑止含む）規約が未記載。
      - [docs/FEATURE_MAP.md](./FEATURE_MAP.md#L83) が `useClosetStore` に `clearCustomClosetData` が残存と記載しているが、実態は Context アクション関数ではなく `SyncTombstones` の互換フィールドのみ。
@@ -131,14 +134,14 @@
 ### F-6【中（任意）】完了済み監査・計画ドキュメント 2 本の `docs/` 直下残存と呼び出し元ゼロ互換ファサードの整理
 
 - **根拠:**
-  - [docs/CODEBASE_AUDIT_2026_12_10.md](./CODEBASE_AUDIT_2026_12_10.md)（252 行 / 44.4 KB / リンク 260 件）と [docs/REFACTORING_PLAN_2026_12.md](./REFACTORING_PLAN_2026_12.md)（386 行 / 50.4 KB / リンク 129 件）：合計 **94.8 KB（ドキュメント総バイト数の 33.5%）**。旧構成への言及（`closetDomain.ts` 71 回、`test-gas-sync.mjs` 52 回等）と陳腐化した `#L` 行番号アンカー 277 件を含む。
+  - [CODEBASE_AUDIT_2026_12_10.md](./archive/CODEBASE_AUDIT_2026_12_10.md)（252 行 / 44.4 KB / リンク 260 件）と [REFACTORING_PLAN_2026_12.md](./archive/REFACTORING_PLAN_2026_12.md)（386 行 / 50.4 KB / リンク 129 件）：合計 **94.8 KB（ドキュメント総バイト数の 33.5%）**。旧構成への言及（`closetDomain.ts` 71 回、`test-gas-sync.mjs` 52 回等）と陳腐化した `#L` 行番号アンカー 277 件を含む。
   - [scripts/validate-closet.mjs](../scripts/validate-closet.mjs#L155-L171)（`collectDocFilesToVerify` が `docs` 直下の `.md` ファイルすべてを Broken Path Guard 対象にするため、これらが直下にある限り旧互換ファサードの削除が CI エラーになる）。
-  - [src/utils/closetDomain.ts](../src/utils/closetDomain.ts)（101 行・`src/`/`functions/`/`scripts/` からの import **0 件**）および [scripts/test-gas-sync.mjs](../scripts/test-gas-sync.mjs)（24 行・`package.json`/CI からの参照 **0 件**）。
+  - 旧互換ファサード `closetDomain.ts`（101 行・`src/`/`functions/`/`scripts/` からの import **0 件**）および旧テストラッパー `test-gas-sync.mjs`（24 行・`package.json`/CI からの参照 **0 件**）。
 - **実際に起きる実害:**
   - AI が `git grep` でファイルや関数を探索するたびに旧監査・計画書 2 本の 95 KB 分の旧記述と `closetDomain.ts` の二重定義がヒットし、出力切り詰めや「どちらが正本か」の余計な確認トークンを継続的に消費する。
   - 完了バナーがないため、新規セッションの AI が未着手計画と誤認する恐れがある。
 - **対応方針・コスト:**
-  - 規模 **XS** / リスク **極低**。完了済み監査・計画書を `docs` 配下のアーカイブ用サブディレクトリへ移設して完了バナーを追記する（`validate-closet.mjs` は `docs` 直下のファイルのみ Broken Path Guard 対象とするためロックインが解消され、Secret Guard の再帰走査は維持される）。あわせて呼び出し元ゼロの `src/utils/closetDomain.ts`（および手動実行の必要がなければ `scripts/test-gas-sync.mjs`）を削除し、[prompts-clipboard-validator.test.mjs](../scripts/tests/prompts-clipboard-validator.test.mjs#L413) のダミーパス参照のみ差し替える。
+  - 規模 **XS** / リスク **極低**。完了済み監査・計画書を `docs` 配下のアーカイブ用サブディレクトリへ移設して完了バナーを追記する（`validate-closet.mjs` は `docs` 直下のファイルのみ Broken Path Guard 対象とするためロックインが解消され、Secret Guard の再帰走査は維持される）。あわせて呼び出し元ゼロの `closetDomain.ts`（および手動実行の必要がなければ `test-gas-sync.mjs`）を削除し、[prompts-clipboard-validator.test.mjs](../scripts/tests/prompts-clipboard-validator.test.mjs#L413) のダミーパス参照のみ差し替える。
   - *※互換ファサード削除を急がない場合でも、完了済み監査・計画書のアーカイブ移設（＋完了バナー）だけは F-2 の docs-only PR 内で安全に実施できる。*
 
 ---

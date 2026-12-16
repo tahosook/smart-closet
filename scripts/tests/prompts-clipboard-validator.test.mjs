@@ -410,7 +410,7 @@ describe('Shopping Consultation Prompt, Clipboard & Repo Validator Guards', () =
 - [Anchor](README.md#step-1)
 - [External](https://smart-closet-djw.pages.dev)
 - [Mail](mailto:test@example.com)
-- \`src/utils/closetDomain.ts\`
+- \`src/utils/recommendations.ts\`
 `;
     const errorsRoot = validateDocLinksAndPaths(dummyDocRoot, validContentRoot, projectRoot);
     assert.equal(errorsRoot.length, 0, `Valid root links must produce 0 errors, got: ${JSON.stringify(errorsRoot)}`);

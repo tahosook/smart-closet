@@ -10,18 +10,18 @@ This file serves as the operational contract for AI agents (Antigravity, Codex, 
 ## 2. Architecture & Knowledge Map
 
 ### Layer Responsibilities
-- `src/components/`: Pure presentation & UI panels (TodayView, AiSyncView, MatrixView, ManageView, shared components like FilterPillBar/FullscreenPhotoViewer/GarmentActionButtons, and modals).
-- `src/hooks/`: React state orchestration (`useClosetStore.tsx` context & cooling).
-- `src/utils/`: Pure domain logic & storage engines (`garmentColors.ts`, `closetValidation.ts`, `garmentRegistration.ts`, `recommendations.ts`, `wardrobeStats.ts`, `duplicateMerge.ts`, `wardrobeRebuild.ts`, `driveRetry.ts`, `clipboard.ts`, `prompts.ts`, `imageStore.ts`, `imageProcessor.ts`, `syncReconcile.ts`, and thin compatibility facade `closetDomain.ts`).
+- `src/components/`: Pure presentation & UI panels (`TodayView` + `TodayPantsPanel`/`OutfitDetailModal`/`OuterwearPickerModal`, `AiSyncView` + `PhotoDraftSection`/`PromptGenerationSection`/`JsonApplySection`/`GarmentDraftEditor`/`BatchGarmentConfirmationPanel`/`ShoppingConsultationSection`, `MatrixView`, `ManageView` + `ClosetGallerySection`/`TravelPlannerView`/`WardrobeRebuildModal` + `RebuildDuplicateStep`/`RebuildPromptInputStep`/`RebuildDiffStep`, shared components `FilterPillBar`/`FullscreenPhotoViewer`/`GarmentActionButtons`/`GarmentSelectCard`/`FailedDriveUploadBanner`/`ItemImage`, and modals `HistoryModal`/`GasSyncModal`).
+- `src/hooks/`: React state orchestration (`useClosetStore.tsx` context & cooling, `closetStoreHelpers.ts`, `useCopyFeedback.ts`).
+- `src/utils/`: Pure domain logic & storage engines (`garmentColors.ts`, `closetValidation.ts`, `garmentRegistration.ts`, `recommendations.ts`, `wardrobeStats.ts`, `duplicateMerge.ts`, `wardrobeRebuild.ts`, `driveRetry.ts`, `clipboard.ts`, `fileReader.ts`, `prompts.ts`, `imageStore.ts`, `imageProcessor.ts`, `imageSyncService.ts`, `syncReconcile.ts`).
 - `src/types/`: Pure TypeScript domain interfaces (`closet.ts`, zero runtime exports or `src/utils/*` dependencies).
 - `src/data/`: Master database (`closet.json`).
 - `gas/`: Google Apps Script backend (`Code.gs` Single Source of Truth).
 - `functions/`: Cloudflare Pages Functions (`api/bootstrap-config.ts` runtime secret distribution).
-- `scripts/`: Verification & test suite (`validate-closet.mjs`, `ts-loader-register.mjs`, `ts-loader.mjs`, `tests/`, `test-gas-sync.mjs`, `sync-images.sh`).
+- `scripts/`: Verification & test suite (`validate-closet.mjs`, `ts-loader-register.mjs`, `ts-loader.mjs`, `tests/` split test suites + `helpers/`, `sync-images.sh`).
 
 ### Task-Specific Knowledge Routers (Single Sources of Truth)
 - **Feature Map & Rebuild Rules:** Consult [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md) for feature inventory, homes, rebuild tiers, and unified vocabulary. **Before planning any feature addition, UI change, or restructuring (especially in /plan mode with Neon or other models), agents MUST FIRST READ [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md) to inspect existing homes, vocabulary, and shared components.** Completed phase records in `docs/FEATURE_MAP.md` (§5–§6) are frozen historical records; active specifications belong in §1–§4 and `docs/SPECIFICATION.md`, while future backlogs or deferred items belong in GitHub Issues/PRs rather than being mixed into specification docs.
-- **UI & Logic Specs:** Consult [docs/SPECIFICATION.md](docs/SPECIFICATION.md) for view behaviors and scoring algorithms. **Section-Selective Reading Rule:** Because headings in `docs/SPECIFICATION.md` map directly to component files (`TodayView.tsx`, `OuterwearPickerModal.tsx`, `WeatherWidget.tsx`, `AiSyncView.tsx`, `MatrixView.tsx`, `ManageView.tsx`, `ClosetGallerySection.tsx`, `TravelPlannerView.tsx`, `HistoryModal.tsx`, `GasSyncModal.tsx`, `WardrobeRebuildModal.tsx`) and domain layers (data models, scoring logic, `gas/Code.gs`), read **only the chapters relevant to your task** rather than reading the entire file end-to-end. For the PR #51–#52 outerwear UX design decision archive, see [docs/OUTERWEAR_UX_DESIGN.md](docs/OUTERWEAR_UX_DESIGN.md).
+- **UI & Logic Specs:** Consult [docs/SPECIFICATION.md](docs/SPECIFICATION.md) for view behaviors and scoring algorithms. **Section-Selective Reading Rule:** Headings in `docs/SPECIFICATION.md` map to main views/modals and their extracted children (`TodayView.tsx` + `TodayPantsPanel.tsx`/`OutfitDetailModal.tsx`/`OuterwearPickerModal.tsx`/`GarmentSelectCard.tsx`, `WeatherWidget.tsx`, `AiSyncView.tsx` + Step/editor sections + `src/utils/prompts.ts`, `MatrixView.tsx`, `ManageView.tsx` + `ClosetGallerySection.tsx`/`TravelPlannerView.tsx`, `HistoryModal.tsx`, `GasSyncModal.tsx` + `src/utils/imageSyncService.ts`, `WardrobeRebuildModal.tsx` + 3 step components) and domain layers (data models, `src/utils/recommendations.ts`, `gas/Code.gs`), so read **only the chapters relevant to your task** rather than reading the entire file end-to-end. For the PR #51–#52 outerwear UX design decision archive, see [docs/OUTERWEAR_UX_DESIGN.md](docs/OUTERWEAR_UX_DESIGN.md).
 - **Wardrobe & Styling Rules:** Consult [docs/STYLING_RULES.md](docs/STYLING_RULES.md) for 40s male color/pattern criteria and bias analysis.
 - **Wardrobe Addition Skill:** Follow [.agents/skills/manage-wardrobe/SKILL.md](.agents/skills/manage-wardrobe/SKILL.md) when adding/editing clothes.
 - **Infrastructure & Operations:** Consult [docs/OPERATIONS.md](docs/OPERATIONS.md) for Cloudflare Access, OAuth, secret rotation, and GAS redeployment.
@@ -40,12 +40,12 @@ This file serves as the operational contract for AI agents (Antigravity, Codex, 
    - Backup JSON (`ClosetBackupData`) exported from the Manage tab keeps `items` unmerged (preserving original rule-based compatibility so runtime wife NG removals remain reversible) and stores `wearHistory` and `wifeNgPairs` as separate top-level keys, while also supporting backward-compatible import of legacy `items`-only backups. Never commit personal `wearHistory` or `wifeNgPairs` from backup JSON into Git `src/data/closet.json`.
 4. **Asset Rules (Private Google Drive Hosting & IndexedDB Persistence):**
    - **No Wardrobe Photos in Repository:** Private photos must never be committed to Git or hosted in `public/images/`.
-   - **Private Drive Storage & IndexedDB:** Garment photos are stored in private Google Drive folder as `{ID}.jpg` and permanently cached in browser `IndexedDB` via GAS `getImageSyncPlan` & `fetchImages`. Display is served from local Blobs with SVG silhouette fallback.
+   - **Private Drive Storage & IndexedDB:** Garment photos are uploaded to private Google Drive folder as `{ID}.jpg` (while Drive overwrite/delete handlers trash all existing case-insensitive `.jpg/.jpeg/.png/.webp` variants matching `scanImageFolder`), permanently cached in browser `IndexedDB` via GAS `getImageSyncPlan` & `fetchImages`, and staged per item under `PENDING_RETRY_<ID>` in `smart_closet_draft_db` if permanent local save fails. Display is served from local Blobs with SVG silhouette fallback.
 
 ## 4. Essential Commands
 - `npm run dev`: Launch local development server
 - `npm run check`: **Standard verification command** (`validate-data` + `test-sync` + `build`). Passing with **exit code 0 is mandatory** for all changes.
-- `npm run test-sync`: Run GAS backend, sync logic, and domain unit tests
+- `npm run test-sync`: Run GAS backend, sync logic, and domain unit tests (single suite: `node --import ./scripts/ts-loader-register.mjs --test scripts/tests/<file>.test.mjs`)
 - `npm run validate-data`: Run integrity validator, privacy guard, and broken path check
 - `npm run build`: Type-check (`tsc -b`) and build for production (`vite build`)
 
@@ -56,12 +56,12 @@ This file serves as the operational contract for AI agents (Antigravity, Codex, 
 4. **Wife NG Invariant:** Runtime flags (`smart_closet_wife_ng`) immediately exclude pairs from recommendation and take precedence.
 5. **Styling Criteria Authority:** All color/pattern/tonal pairing rules and bias insights belong strictly to [docs/STYLING_RULES.md](docs/STYLING_RULES.md). Do not duplicate or invent ad-hoc fashion rules in code or constitution.
 6. **UI Consolidation Principles:**
-   - **Single Home:** Every feature, setting, and state mutation has exactly one official home. Shortcuts in other views are allowed only when contextually essential and must share identical appearance, labels, and shared components (`FilterPillBar`, `FullscreenPhotoViewer`, `GarmentActionButtons`).
+   - **Single Home:** Every feature, setting, and state mutation has exactly one official home. Shortcuts in other views are allowed only when contextually essential and must share identical appearance, labels, and shared components (`FilterPillBar`, `FullscreenPhotoViewer`, `GarmentActionButtons`, `GarmentSelectCard`, `FailedDriveUploadBanner`).
    - **Unified Vocabulary:** Use standard terms from [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md) (`👔 1枚もの`, `🧥 羽織り`, `片付ける / 出す`, `全体見直し（クイック見直し／フル見直し）`, `13色パレット`, etc.) across all views, modals, and prompts without inventing ad-hoc terms.
    - **Progressive Disclosure:** Keep morning 1-second decision actions on the top level; place low-frequency operations (rebuilds, backups, settings, troubleshooting) inside accordions or dedicated modals.
    - **Zero Cognitive Load:** Complex mechanisms (bidirectional links, push/pull ordering, protection locks for sanctuary data, rebuild tier routing) are handled by the system.
 7. **Map & Vocabulary First Rule:**
-   - When adding or modifying entry points, views, modals, or terminology, agents MUST FIRST update [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md) and [docs/SPECIFICATION.md](docs/SPECIFICATION.md). Always reuse existing shared components (`FilterPillBar.tsx`, `FullscreenPhotoViewer.tsx`, `GarmentActionButtons.tsx`) rather than creating ad-hoc UI duplicates.
+   - When adding or modifying entry points, views, modals, or terminology, agents MUST FIRST update [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md) and [docs/SPECIFICATION.md](docs/SPECIFICATION.md). Always reuse existing shared components (`FilterPillBar.tsx`, `FullscreenPhotoViewer.tsx`, `GarmentActionButtons.tsx`, `GarmentSelectCard.tsx`, `FailedDriveUploadBanner.tsx`) and shared helpers (`useCopyFeedback.ts`, `fileReader.ts`) rather than creating ad-hoc UI duplicates.
 
 ## 6. Definition of Done (DoD) & Guardrails
 1. **No-Actionable Finding, Stop:** If research shows no problem or speculative changes are unwarranted, do not manufacture unnecessary code changes. Complete the task with an investigation report.

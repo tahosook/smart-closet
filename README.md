@@ -188,5 +188,6 @@ Cloudflare Access で認証されたユーザーに対して、同一オリジ�
 - **[docs/SPECIFICATION.md](docs/SPECIFICATION.md):** 画面仕様・レスポンシブ要件・データモデル・推薦ロジック詳細定義書。
 - **[docs/STYLING_RULES.md](docs/STYLING_RULES.md):** 40代男性の鉄壁3原則（配色・柄・TPO）・初期24着偏り分析・買い足し指針。
 - **[docs/OUTERWEAR_UX_DESIGN.md](docs/OUTERWEAR_UX_DESIGN.md):** 朝モード「羽織り」選択 UX 改訂（PR #51–#52）の設計決定アーカイブ（現行仕様の正本は `FEATURE_MAP.md` と `SPECIFICATION.md`）。
-- **[docs/CODEBASE_AUDIT_2026_12_10.md](docs/CODEBASE_AUDIT_2026_12_10.md):** コードベース全体監査レポート（2026-12-10）。
-- **[docs/REFACTORING_PLAN_2026_12.md](docs/REFACTORING_PLAN_2026_12.md):** 監査対応 Step 1〜5 実施計画設計書（PR 分割・不変条件・完了条件）。
+- **[docs/CODEBASE_AUDIT_2026_12_11.md](docs/CODEBASE_AUDIT_2026_12_11.md):** リファクタリング完了後 再監査レポート（2026-12-11、F-1〜F-6 記録）。
+- **[docs/archive/CODEBASE_AUDIT_2026_12_10.md](docs/archive/CODEBASE_AUDIT_2026_12_10.md):** 初回コードベース全体監査レポート（2026-12-10・全 14 PR 完了済みアーカイブ）。
+- **[docs/archive/REFACTORING_PLAN_2026_12.md](docs/archive/REFACTORING_PLAN_2026_12.md):** 監査対応 Step 1〜5 実施計画設計書（2026-12-10・全 14 PR 完了済みアーカイブ）。
