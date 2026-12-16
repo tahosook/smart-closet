@@ -278,9 +278,9 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="p-3.5 text-center text-xs text-slate-400 bg-slate-800/40 border border-slate-800 rounded-2xl">
-                  このパンツと相性OKの羽織りがありません。下のNG一覧を確認できます。
-                </div>
+                  <div className="p-3.5 text-center text-xs text-slate-400 bg-slate-800/40 border border-slate-800 rounded-2xl">
+                    このコーデと相性OKの羽織りがありません。下のNG一覧を確認できます。
+                  </div>
               )}
 
               {/* 2. Other Non-NG Outerwears (Remaining matching + out-of-temp) */}
@@ -335,7 +335,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                   >
                     <div className="flex items-center gap-1.5">
                       <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
-                      <span>🚫 このパンツとNGの羽織り（{ngList.length}着）</span>
+                      <span>🚫 このコーデとNGの羽織り（{ngList.length}着）</span>
                     </div>
                     {showNgOuterwears ? (
                       <ChevronUp className="w-4 h-4 text-slate-400" />

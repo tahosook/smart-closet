@@ -97,12 +97,14 @@ export const TodayView: React.FC = () => {
     }
     const initialRecs = selectRecommendedShirtsForToday({
       shirts,
+      pants,
+      wifeNgPairs,
       sleeveCategory: 'long',
       scene: todayRecord?.scene ?? 'office',
       wearHistory,
       limit: 1,
     });
-    return initialRecs.recommendedShirts[0]?.id || shirts[0]?.id || 'S1';
+    return initialRecs.recommendedShirts[0]?.id || '';
   });
 
   const [selectedOuterwearId, setSelectedOuterwearId] = useState<string>(() => {
@@ -112,7 +114,7 @@ export const TodayView: React.FC = () => {
     ) {
       return todayRecord.outerwearId;
     }
-    return shirts.find((s) => Boolean(s.isOuterwear))?.id || '';
+    return '';
   });
 
   const [selectedTopForOuterwearId, setSelectedTopForOuterwearId] = useState<string>(() => {
@@ -122,7 +124,7 @@ export const TodayView: React.FC = () => {
     ) {
       return todayRecord.shirtId;
     }
-    return shirts.find((s) => !s.isOuterwear)?.id || '';
+    return '';
   });
 
   const handleSelectShirt = (shirtId: string) => {
@@ -180,12 +182,14 @@ export const TodayView: React.FC = () => {
     () =>
       resolveTodayTopSelection({
         shirts,
+        pants,
+        wifeNgPairs,
         scene,
         sleeveCategory,
         wearHistory,
         currentSelectedId: selectedShirtId,
       }),
-    [shirts, scene, sleeveCategory, wearHistory, selectedShirtId]
+    [shirts, pants, wifeNgPairs, scene, sleeveCategory, wearHistory, selectedShirtId]
   );
 
   // 羽織り起点モード Step 1: おすすめ羽織り候補の算出
@@ -205,14 +209,14 @@ export const TodayView: React.FC = () => {
 
   const selectedStartingOuterwear = useMemo(() => {
     if (activeOuterwears.length === 0) return undefined;
-    return (
-      activeOuterwears.find((o) => o.id === selectedOuterwearId) ||
-      todayOuterwearSelection.recommendedOuterwears[0] ||
-      todayOuterwearSelection.matchingOuterwears[0] ||
-      todayOuterwearSelection.hiddenOuterwears[0] ||
-      activeOuterwears[0]
-    );
-  }, [activeOuterwears, selectedOuterwearId, todayOuterwearSelection]);
+    const explicit = selectedOuterwearId
+      ? activeOuterwears.find((o) => o.id === selectedOuterwearId)
+      : undefined;
+    if (explicit) return explicit;
+    return todayOuterwearSelection.nextSelectedOuterwearId
+      ? activeOuterwears.find((o) => o.id === todayOuterwearSelection.nextSelectedOuterwearId)
+      : undefined;
+  }, [activeOuterwears, selectedOuterwearId, todayOuterwearSelection.nextSelectedOuterwearId]);
 
   // 羽織り起点モード Step 2a: 選択中羽織りに合う1枚ものトップス候補の算出
   const topsForOuterwearSelection = useMemo(() => {
@@ -253,13 +257,15 @@ export const TodayView: React.FC = () => {
     (targetScene: SceneMode, targetSleeveCategory: SleeveCategory) => {
       const nextResult = resolveTodayTopSelection({
         shirts,
+        pants,
+        wifeNgPairs,
         scene: targetScene,
         sleeveCategory: targetSleeveCategory,
         wearHistory,
         currentSelectedId: selectedShirtId,
       });
-      if (nextResult.nextSelectedShirtId && nextResult.nextSelectedShirtId !== selectedShirtId) {
-        setSelectedShirtId(nextResult.nextSelectedShirtId);
+      if ((nextResult.nextSelectedShirtId ?? '') !== selectedShirtId) {
+        setSelectedShirtId(nextResult.nextSelectedShirtId ?? '');
       }
 
       const nextOuterRes = resolveTodayOuterwearSelection({
@@ -271,12 +277,12 @@ export const TodayView: React.FC = () => {
         wifeNgPairs,
         currentSelectedOuterwearId: selectedOuterwearId,
       });
-      const resolvedOuterId = nextOuterRes.nextSelectedOuterwearId || selectedOuterwearId;
-      if (nextOuterRes.nextSelectedOuterwearId && nextOuterRes.nextSelectedOuterwearId !== selectedOuterwearId) {
-        setSelectedOuterwearId(nextOuterRes.nextSelectedOuterwearId);
+      const resolvedOuterId = nextOuterRes.nextSelectedOuterwearId ?? '';
+      if (resolvedOuterId !== selectedOuterwearId) {
+        setSelectedOuterwearId(resolvedOuterId);
       }
 
-      const targetOuter = shirts.find((s) => s.id === resolvedOuterId);
+      const targetOuter = resolvedOuterId ? shirts.find((s) => s.id === resolvedOuterId) : undefined;
       if (targetOuter) {
         const nextTopForOuterRes = selectRecommendedTopsForOuterwear({
           outerwear: targetOuter,
@@ -288,12 +294,11 @@ export const TodayView: React.FC = () => {
           wifeNgPairs,
           currentSelectedTopId: selectedTopForOuterwearId,
         });
-        if (
-          nextTopForOuterRes.nextSelectedTopId &&
-          nextTopForOuterRes.nextSelectedTopId !== selectedTopForOuterwearId
-        ) {
-          setSelectedTopForOuterwearId(nextTopForOuterRes.nextSelectedTopId);
+        if ((nextTopForOuterRes.nextSelectedTopId ?? '') !== selectedTopForOuterwearId) {
+          setSelectedTopForOuterwearId(nextTopForOuterRes.nextSelectedTopId ?? '');
         }
+      } else if (selectedTopForOuterwearId !== '') {
+        setSelectedTopForOuterwearId('');
       }
     },
     [
@@ -325,9 +330,9 @@ export const TodayView: React.FC = () => {
         wifeNgPairs,
         currentSelectedOuterwearId: preferredOuterId ?? selectedOuterwearId,
       });
-      const nextOuterId = outerRes.nextSelectedOuterwearId ?? activeOuterwears[0]?.id ?? '';
+      const nextOuterId = outerRes.nextSelectedOuterwearId ?? '';
       setSelectedOuterwearId(nextOuterId);
-      const nextOuter = shirts.find((s) => s.id === nextOuterId);
+      const nextOuter = nextOuterId ? shirts.find((s) => s.id === nextOuterId) : undefined;
       if (nextOuter) {
         const preferredTopId =
           todayRecord?.outerwearId === nextOuter.id &&
@@ -344,9 +349,9 @@ export const TodayView: React.FC = () => {
           wifeNgPairs,
           currentSelectedTopId: preferredTopId,
         });
-        if (topRes.nextSelectedTopId) {
-          setSelectedTopForOuterwearId(topRes.nextSelectedTopId);
-        }
+        setSelectedTopForOuterwearId(topRes.nextSelectedTopId ?? '');
+      } else {
+        setSelectedTopForOuterwearId('');
       }
     }
     setStartMode(nextMode);
@@ -365,9 +370,9 @@ export const TodayView: React.FC = () => {
         wearHistory,
         wifeNgPairs,
       });
-      if (topRes.nextSelectedTopId) {
-        setSelectedTopForOuterwearId(topRes.nextSelectedTopId);
-      }
+      setSelectedTopForOuterwearId(topRes.nextSelectedTopId ?? '');
+    } else {
+      setSelectedTopForOuterwearId('');
     }
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       setTimeout(() => {
@@ -397,26 +402,28 @@ export const TodayView: React.FC = () => {
     [ensureSelectionInPopulation, scene]
   );
 
-  const selectedShirt = useMemo(
-    () =>
-      shirts.find((s) => s.id === selectedShirtId) ||
-      matchingSingleShirts[0] ||
-      matchingOuterwearShirts[0] ||
-      shirts[0],
-    [selectedShirtId, shirts, matchingSingleShirts, matchingOuterwearShirts]
-  );
+  const selectedShirt = useMemo(() => {
+    const explicit = selectedShirtId ? shirts.find((s) => s.id === selectedShirtId) : undefined;
+    if (explicit) return explicit;
+    return todayTopSelection.nextSelectedShirtId
+      ? shirts.find((s) => s.id === todayTopSelection.nextSelectedShirtId)
+      : undefined;
+  }, [selectedShirtId, shirts, todayTopSelection.nextSelectedShirtId]);
 
   const selectedTopForOuterwear = useMemo(() => {
-    if (!topsForOuterwearSelection) return selectedShirt;
-    return (
-      shirts.find((s) => s.id === selectedTopForOuterwearId && !s.isOuterwear) ||
-      topsForOuterwearSelection.recommendedTops[0] ||
-      topsForOuterwearSelection.matchingTops[0] ||
-      topsForOuterwearSelection.hiddenTops[0] ||
-      shirts.find((s) => !s.isOuterwear) ||
-      selectedShirt
-    );
-  }, [topsForOuterwearSelection, shirts, selectedTopForOuterwearId, selectedShirt]);
+    if (!topsForOuterwearSelection) return undefined;
+    const selectableTops = [
+      ...topsForOuterwearSelection.matchingTops,
+      ...topsForOuterwearSelection.hiddenTops,
+    ];
+    const explicit = selectedTopForOuterwearId
+      ? selectableTops.find((t) => t.id === selectedTopForOuterwearId)
+      : undefined;
+    if (explicit) return explicit;
+    return topsForOuterwearSelection.nextSelectedTopId
+      ? selectableTops.find((t) => t.id === topsForOuterwearSelection.nextSelectedTopId)
+      : undefined;
+  }, [topsForOuterwearSelection, selectedTopForOuterwearId]);
 
   const activePanelShirt =
     effectiveStartMode === 'outerwear' ? selectedTopForOuterwear : selectedShirt;
@@ -577,6 +584,8 @@ export const TodayView: React.FC = () => {
       return;
     }
 
+    if (!selectedShirt) return;
+
     const isSameShirtAsToday = Boolean(todayRecord && todayRecord.shirtId === selectedShirt.id);
     const preservedOuterwearId = isSameShirtAsToday ? todayRecord?.outerwearId : undefined;
     const validPreservedOuterwearId =
@@ -666,6 +675,7 @@ export const TodayView: React.FC = () => {
       });
       return;
     }
+    if (!selectedShirt) return;
     registerWifeNg(selectedShirt.id, pantsItem.id);
     showToast(`🚨「${selectedShirt.name} × ${pantsItem.name}」を奥様NGに登録しました`);
   };
@@ -691,6 +701,7 @@ export const TodayView: React.FC = () => {
 
   const handleRemoveWifeNg = (pantsItem: ClosetItem) => {
     const targetTop = activePanelShirt || selectedShirt;
+    if (!targetTop) return;
     removeWifeNg(targetTop.id, pantsItem.id);
     showToast(`「${targetTop.name} × ${pantsItem.name}」の奥様NGを解除しました`);
   };
@@ -717,7 +728,7 @@ export const TodayView: React.FC = () => {
     <GarmentSelectCard
       key={shirt.id}
       item={shirt}
-      isSelected={shirt.id === selectedShirt.id}
+      isSelected={shirt.id === selectedShirt?.id}
       onSelect={() => handleSelectShirt(shirt.id)}
       onZoom={() =>
         setFullscreenViewer({

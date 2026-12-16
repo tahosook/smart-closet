@@ -36,7 +36,7 @@ export interface OuterwearTopSelectionConfig {
 }
 
 export interface TodayPantsPanelProps {
-  selectedShirt: ClosetItem;
+  selectedShirt?: ClosetItem;
   startMode?: TodayStartMode;
   selectedOuterwear?: ClosetItem;
   outerwearTopSelection?: OuterwearTopSelectionConfig;
@@ -103,7 +103,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
   const previewOuterwear = isOuterwearMode ? selectedOuterwear : undefined;
 
   const isPairTodayChosen = (pantsId: string) => {
-    if (!todayRecord) return false;
+    if (!todayRecord || !selectedShirt) return false;
     if (todayRecord.shirtId !== selectedShirt.id || todayRecord.pantsId !== pantsId) {
       return false;
     }
@@ -165,12 +165,17 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
           </h2>
           <span className="text-xs text-slate-400 truncate">
             {isOuterwearMode && selectedOuterwear
-              ? `${selectedOuterwear.name.split('（')[0]} ＋ ${selectedShirt.name.split('（')[0]}`
-              : `${selectedShirt.name.split('（')[0]} に合う候補`}
+              ? selectedShirt
+                ? `${selectedOuterwear.name.split('（')[0]} ＋ ${selectedShirt.name.split('（')[0]}`
+                : `${selectedOuterwear.name.split('（')[0]} の組み合わせ`
+              : selectedShirt
+                ? `${selectedShirt.name.split('（')[0]} に合う候補`
+                : '候補なし'}
           </span>
         </div>
 
         {/* Selected Context Capsule with Mobile Quick Return */}
+        {contextItem && (
         <div className="p-2.5 bg-slate-800/80 border border-slate-700/80 rounded-xl flex items-center justify-between gap-3 shadow-sm">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-slate-900 border border-slate-700/60">
@@ -216,6 +221,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
             <span>{isOuterwearMode ? '羽織り変更' : 'トップス変更'}</span>
           </button>
         </div>
+        )}
 
         {/* Step 2a (Outerwear-first mode only): Recommended single-piece tops for chosen outerwear */}
         {isOuterwearMode && outerwearTopSelection && (
@@ -238,7 +244,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                     <GarmentSelectCard
                       key={top.id}
                       item={top}
-                      isSelected={top.id === selectedShirt.id}
+                      isSelected={top.id === selectedShirt?.id}
                       onSelect={() => outerwearTopSelection.onSelectTop(top.id)}
                       onZoom={() =>
                         outerwearTopSelection.onZoomTop(
@@ -254,7 +260,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                 </div>
               ) : (
                 <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-400 text-center">
-                  気温・シーンに合う1枚ものトップスがありません。下の「気温外のトップスも見る」から選べます。
+                  この羽織りに合う1枚ものトップスがありません。下の展開バーから他のトップスを確認できます。
                 </div>
               )
             ) : (
@@ -263,7 +269,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                   <GarmentSelectCard
                     key={top.id}
                     item={top}
-                    isSelected={top.id === selectedShirt.id}
+                    isSelected={top.id === selectedShirt?.id}
                     onSelect={() => outerwearTopSelection.onSelectTop(top.id)}
                     onZoom={() =>
                       outerwearTopSelection.onZoomTop(outerwearTopSelection.matchingTops, top.id)
@@ -320,7 +326,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                         <GarmentSelectCard
                           key={top.id}
                           item={top}
-                          isSelected={top.id === selectedShirt.id}
+                          isSelected={top.id === selectedShirt?.id}
                           onSelect={() => outerwearTopSelection.onSelectTop(top.id)}
                           onZoom={() =>
                             outerwearTopSelection.onZoomTop(
@@ -342,7 +348,13 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
         )}
 
         {/* Top Recommendations (1st to 3rd candidates) with ENLARGED photos */}
-        {topRecommendations.length === 0 ? (
+        {!selectedShirt ? (
+          <div className="p-6 bg-slate-800/40 border border-dashed border-slate-700 rounded-2xl text-center text-slate-400 text-sm">
+            {isOuterwearMode
+              ? 'この羽織りと合わせられるトップス・パンツの組み合わせがありません。別の羽織りまたは「全部見る」から選択してください。'
+              : '合うパンツのあるトップスが選択されていません。「全部見る」または「気温外のトップスも見る」から選択できます。'}
+          </div>
+        ) : topRecommendations.length === 0 ? (
           <div className="p-6 bg-slate-800/40 border border-dashed border-slate-700 rounded-2xl text-center text-slate-400 text-sm">
             {isOuterwearMode
               ? 'この羽織りとトップスの組み合わせに合う推奨パンツがありません。'
@@ -497,7 +509,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
         )}
 
         {/* Other Acceptable Pants Toggle (Enlarged cards) */}
-        {(remainingRecommendations.length > 0 || otherOk.length > 0) && (
+        {selectedShirt && (remainingRecommendations.length > 0 || otherOk.length > 0) && (
           <div className="pt-1">
             <button
               type="button"
@@ -587,6 +599,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
         )}
 
         {/* 5. NG Accordion */}
+        {selectedShirt && (
         <div className="pt-2">
           <button
             type="button"
@@ -732,6 +745,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
             </div>
           )}
         </div>
+        )}
       </section>
     </div>
   );

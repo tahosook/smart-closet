@@ -102,6 +102,34 @@ export function checkIsNgPair(
 }
 
 /**
+ * シャツ・羽織り同士（トップス × 羽織り）の相性NGが既存データ（ngIds または wifeNgPairs）に存在するか判定する。
+ */
+export function checkIsShirtPairNg(
+  itemIdA: string,
+  itemIdB: string,
+  itemMap: Map<string, ClosetItem>,
+  wifeNgPairs: WifeNgPair[]
+): { isNg: boolean; reason: string; isWifeNg: boolean } {
+  const forward = checkIsNgPair(itemIdA, itemIdB, itemMap, wifeNgPairs);
+  if (forward.isNg) return forward;
+  return checkIsNgPair(itemIdB, itemIdA, itemMap, wifeNgPairs);
+}
+
+function hasValidPantsForShirtItem(
+  itemId: string,
+  scene: SceneMode,
+  itemMap: Map<string, ClosetItem>,
+  activePants: ClosetItem[],
+  wifeNgPairs: WifeNgPair[]
+): boolean {
+  return activePants.some(
+    (p) =>
+      (scene !== 'office' || p.dressScore >= 3.0) &&
+      !checkIsNgPair(itemId, p.id, itemMap, wifeNgPairs).isNg
+  );
+}
+
+/**
  * コーディネートの相性理由テキストを色・ドレス度・快適度の属性ベースで生成する
  */
 export function getAffinityReason(
@@ -593,6 +621,9 @@ export function selectRecommendedShirtsForToday(
     wearHistory,
     todayStr = getTodayDateString(),
     limit = 3,
+    pants,
+    wifeNgPairs = [],
+    itemMap: providedItemMap,
   } = params;
 
   // 1. 全シャツを気温適合・非適合に分割（片付けた服は除外）
@@ -644,7 +675,21 @@ export function selectRecommendedShirtsForToday(
   };
 
   const ordered = scoredCandidates.sort(sortScoredItems);
-  const recommendedShirts = ordered.slice(0, limit).map((item) => item.shirt);
+
+  let recommendableCandidates = ordered;
+  if (pants !== undefined) {
+    const activePants = pants.filter((p) => p.category === 'pants' && !p.archived);
+    const localItemMap = providedItemMap ?? new Map<string, ClosetItem>();
+    if (!providedItemMap) {
+      shirts.forEach((s) => localItemMap.set(s.id, s));
+      activePants.forEach((p) => localItemMap.set(p.id, p));
+    }
+    recommendableCandidates = ordered.filter((c) =>
+      hasValidPantsForShirtItem(c.shirt.id, scene, localItemMap, activePants, wifeNgPairs)
+    );
+  }
+
+  const recommendedShirts = recommendableCandidates.slice(0, limit).map((item) => item.shirt);
 
   return {
     recommendedShirts,
@@ -728,7 +773,16 @@ export function shouldAutoOpenOuterwearPicker(
 export function resolveTodayTopSelection(
   params: ResolveTodayTopSelectionParams
 ): TodayTopSelectionResult {
-  const { shirts, scene, sleeveCategory, wearHistory, currentSelectedId, todayStr } = params;
+  const {
+    shirts,
+    scene,
+    sleeveCategory,
+    wearHistory,
+    currentSelectedId,
+    todayStr,
+    pants,
+    wifeNgPairs = [],
+  } = params;
   const recs = selectRecommendedShirtsForToday({
     shirts,
     sleeveCategory,
@@ -736,6 +790,8 @@ export function resolveTodayTopSelection(
     wearHistory,
     todayStr,
     limit: 3,
+    pants,
+    wifeNgPairs,
   });
 
   const matchingSingleShirts = recs.scoredCandidates.map((c) => c.shirt);
@@ -750,14 +806,39 @@ export function resolveTodayTopSelection(
     .filter((s) => Boolean(s.isOuterwear))
     .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
 
-  const population = [...matchingSingleShirts, ...matchingOuterwearShirts];
+  let validMatchingOuterwearShirts = matchingOuterwearShirts;
+  let validMatchingSingleIds: Set<string> | null = null;
+  if (pants !== undefined) {
+    const activePants = pants.filter((p) => p.category === 'pants' && !p.archived);
+    const localItemMap = new Map<string, ClosetItem>();
+    shirts.forEach((s) => localItemMap.set(s.id, s));
+    activePants.forEach((p) => localItemMap.set(p.id, p));
+
+    validMatchingSingleIds = new Set(
+      matchingSingleShirts
+        .filter((s) => hasValidPantsForShirtItem(s.id, scene, localItemMap, activePants, wifeNgPairs))
+        .map((s) => s.id)
+    );
+    validMatchingOuterwearShirts = matchingOuterwearShirts.filter((s) =>
+      hasValidPantsForShirtItem(s.id, scene, localItemMap, activePants, wifeNgPairs)
+    );
+  }
+
+  const validPopulation = [
+    ...(validMatchingSingleIds
+      ? matchingSingleShirts.filter((s) => validMatchingSingleIds!.has(s.id))
+      : matchingSingleShirts),
+    ...validMatchingOuterwearShirts,
+  ];
   const isStillInPopulation = Boolean(
-    currentSelectedId && population.some((s) => s.id === currentSelectedId)
+    currentSelectedId && validPopulation.some((s) => s.id === currentSelectedId)
   );
 
   const nextSelectedShirtId = isStillInPopulation
     ? currentSelectedId
-    : matchingSingleShirts[0]?.id ?? matchingOuterwearShirts[0]?.id ?? shirts[0]?.id;
+    : recs.recommendedShirts[0]?.id ??
+      validMatchingOuterwearShirts[0]?.id ??
+      (pants === undefined ? matchingSingleShirts[0]?.id ?? shirts[0]?.id : undefined);
 
   return {
     recommendedShirts: recs.recommendedShirts,
@@ -771,6 +852,7 @@ export function resolveTodayTopSelection(
 
 /**
  * 羽織り起点モード Step 1: 気温適合・有効パンツ有無・シーン適性・着用履歴ローテーションからおすすめ羽織り（最大3着）を選定する純粋関数。
+ * 合うパンツ（および1枚ものトップスが存在する場合は共通の有効パンツ）がない羽織りはおすすめ枠・初期選択に残さない。
  */
 export function resolveTodayOuterwearSelection(
   params: ResolveTodayOuterwearSelectionParams
@@ -795,13 +877,32 @@ export function resolveTodayOuterwearSelection(
   shirts.forEach((s) => itemMap.set(s.id, s));
   activePants.forEach((p) => itemMap.set(p.id, p));
 
+  const activeSceneSingleTops = shirts.filter(
+    (s) => s.category === 'shirt' && !s.archived && !s.isOuterwear && isTopMatchingScene(s, scene)
+  );
+  const matchingSceneSingleTops = activeSceneSingleTops.filter((t) =>
+    isShirtMatchingSleeveCategory(t, sleeveCategory)
+  );
+  const candidateTopsForViability =
+    matchingSceneSingleTops.length > 0 ? matchingSceneSingleTops : activeSceneSingleTops;
+
   const scoreOuterwear = (outer: ClosetItem): RecommendedOuterwearScoredItem => {
     const validPants = activePants.filter(
       (p) =>
         !checkIsNgPair(outer.id, p.id, itemMap, wifeNgPairs).isNg &&
         (scene !== 'office' || p.dressScore >= 3.0)
     );
-    const hasValidPants = validPants.length > 0;
+    const hasValidPants =
+      candidateTopsForViability.length === 0
+        ? validPants.length > 0
+        : validPants.some((p) =>
+            candidateTopsForViability.some(
+              (t) =>
+                t.id !== outer.id &&
+                !checkIsShirtPairNg(outer.id, t.id, itemMap, wifeNgPairs).isNg &&
+                !checkIsNgPair(t.id, p.id, itemMap, wifeNgPairs).isNg
+            )
+          );
     const hasSceneRecPants = validPants.some((p) => {
       const isPrimary =
         scene === 'office'
@@ -865,21 +966,30 @@ export function resolveTodayOuterwearSelection(
 
   const matchingOuterwears = matchingScored.map((c) => c.outerwear);
   const hiddenOuterwears = hiddenScored.map((c) => c.outerwear);
-  const recommendedOuterwears = matchingOuterwears.slice(0, limit);
 
-  const isInMatching = Boolean(
-    currentSelectedOuterwearId && matchingOuterwears.some((o) => o.id === currentSelectedOuterwearId)
+  const validMatchingOuterwears = matchingScored
+    .filter((c) => c.hasValidPants)
+    .map((c) => c.outerwear);
+  const validHiddenOuterwears = hiddenScored
+    .filter((c) => c.hasValidPants)
+    .map((c) => c.outerwear);
+
+  const recommendedOuterwears = validMatchingOuterwears.slice(0, limit);
+
+  const isInValidMatching = Boolean(
+    currentSelectedOuterwearId &&
+      validMatchingOuterwears.some((o) => o.id === currentSelectedOuterwearId)
   );
-  const isInHiddenFallback = Boolean(
-    matchingOuterwears.length === 0 &&
+  const isInValidHiddenFallback = Boolean(
+    validMatchingOuterwears.length === 0 &&
       currentSelectedOuterwearId &&
-      hiddenOuterwears.some((o) => o.id === currentSelectedOuterwearId)
+      validHiddenOuterwears.some((o) => o.id === currentSelectedOuterwearId)
   );
 
   const nextSelectedOuterwearId =
-    isInMatching || isInHiddenFallback
+    isInValidMatching || isInValidHiddenFallback
       ? currentSelectedOuterwearId
-      : recommendedOuterwears[0]?.id ?? hiddenOuterwears[0]?.id;
+      : recommendedOuterwears[0]?.id ?? validHiddenOuterwears[0]?.id;
 
   return {
     recommendedOuterwears,
@@ -892,6 +1002,7 @@ export function resolveTodayOuterwearSelection(
 
 /**
  * 羽織り起点モード Step 2a: 選択された羽織りに合う1枚ものトップス（最大3着）を選定する純粋関数。
+ * 羽織りとの相性NGは除外し、共通の有効パンツがないトップスはおすすめ枠・初期選択に残さない。
  */
 export function selectRecommendedTopsForOuterwear(
   params: SelectRecommendedTopsForOuterwearParams
@@ -924,27 +1035,32 @@ export function selectRecommendedTopsForOuterwear(
   );
 
   const evaluateTop = (top: ClosetItem) => {
+    const isOuterTopNg = checkIsShirtPairNg(outerwear.id, top.id, itemMap, wifeNgPairs).isNg;
     let commonValidPantsCount = 0;
     let commonRecCount = 0;
     let eitherRecCount = 0;
 
-    for (const p of activePants) {
-      if (scene === 'office' && p.dressScore < 3.0) continue;
-      if (checkIsNgPair(top.id, p.id, itemMap, wifeNgPairs).isNg) continue;
-      if (checkIsNgPair(outerwear.id, p.id, itemMap, wifeNgPairs).isNg) continue;
+    if (!isOuterTopNg) {
+      for (const p of activePants) {
+        if (scene === 'office' && p.dressScore < 3.0) continue;
+        if (checkIsNgPair(top.id, p.id, itemMap, wifeNgPairs).isNg) continue;
+        if (checkIsNgPair(outerwear.id, p.id, itemMap, wifeNgPairs).isNg) continue;
 
-      commonValidPantsCount++;
-      const topRec =
-        (scene === 'office'
-          ? top.officeRecommendIds.includes(p.id) || p.officeRecommendIds.includes(top.id)
-          : top.remoteRecommendIds.includes(p.id) || p.remoteRecommendIds.includes(top.id));
-      const outerRec =
-        (scene === 'office'
-          ? outerwear.officeRecommendIds.includes(p.id) || p.officeRecommendIds.includes(outerwear.id)
-          : outerwear.remoteRecommendIds.includes(p.id) || p.remoteRecommendIds.includes(outerwear.id));
+        commonValidPantsCount++;
+        const topRec =
+          scene === 'office'
+            ? top.officeRecommendIds.includes(p.id) || p.officeRecommendIds.includes(top.id)
+            : top.remoteRecommendIds.includes(p.id) || p.remoteRecommendIds.includes(top.id);
+        const outerRec =
+          scene === 'office'
+            ? outerwear.officeRecommendIds.includes(p.id) ||
+              p.officeRecommendIds.includes(outerwear.id)
+            : outerwear.remoteRecommendIds.includes(p.id) ||
+              p.remoteRecommendIds.includes(outerwear.id);
 
-      if (topRec && outerRec) commonRecCount++;
-      else if (topRec || outerRec) eitherRecCount++;
+        if (topRec && outerRec) commonRecCount++;
+        else if (topRec || outerRec) eitherRecCount++;
+      }
     }
 
     const rotation = computeWearRotationMetrics({
@@ -967,6 +1083,7 @@ export function selectRecommendedTopsForOuterwear(
         totalWearCount: rotation.totalWearCount,
         priorityScore,
       } satisfies RecommendedShirtScoredItem,
+      isOuterTopNg,
       hasCommonValidPants: commonValidPantsCount > 0,
       hasCommonRec: commonRecCount > 0,
     };
@@ -992,31 +1109,41 @@ export function selectRecommendedTopsForOuterwear(
   const matchingEvaluated = sceneSingleTops
     .filter((s) => isShirtMatchingSleeveCategory(s, sleeveCategory))
     .map(evaluateTop)
+    .filter((e) => !e.isOuterTopNg)
     .sort(sortTops);
 
   const hiddenEvaluated = sceneSingleTops
     .filter((s) => !isShirtMatchingSleeveCategory(s, sleeveCategory))
     .map(evaluateTop)
+    .filter((e) => !e.isOuterTopNg)
     .sort(sortTops);
 
   const scoredCandidates = matchingEvaluated.map((e) => e.scored);
   const matchingTops = scoredCandidates.map((c) => c.shirt);
   const hiddenTops = hiddenEvaluated.map((e) => e.scored.shirt);
-  const recommendedTops = matchingTops.slice(0, limit);
 
-  const isInMatching = Boolean(
-    currentSelectedTopId && matchingTops.some((t) => t.id === currentSelectedTopId)
+  const validMatchingTops = matchingEvaluated
+    .filter((e) => e.hasCommonValidPants)
+    .map((e) => e.scored.shirt);
+  const validHiddenTops = hiddenEvaluated
+    .filter((e) => e.hasCommonValidPants)
+    .map((e) => e.scored.shirt);
+
+  const recommendedTops = validMatchingTops.slice(0, limit);
+
+  const isInValidMatching = Boolean(
+    currentSelectedTopId && validMatchingTops.some((t) => t.id === currentSelectedTopId)
   );
-  const isInHiddenFallback = Boolean(
-    matchingTops.length === 0 &&
+  const isInValidHiddenFallback = Boolean(
+    validMatchingTops.length === 0 &&
       currentSelectedTopId &&
-      hiddenTops.some((t) => t.id === currentSelectedTopId)
+      validHiddenTops.some((t) => t.id === currentSelectedTopId)
   );
 
   const nextSelectedTopId =
-    isInMatching || isInHiddenFallback
+    isInValidMatching || isInValidHiddenFallback
       ? currentSelectedTopId
-      : recommendedTops[0]?.id ?? hiddenTops[0]?.id;
+      : recommendedTops[0]?.id ?? validHiddenTops[0]?.id;
 
   return {
     recommendedTops,
@@ -1029,6 +1156,7 @@ export function selectRecommendedTopsForOuterwear(
 
 /**
  * Step 3 羽織りピッカー用: 決定済みトップス＋パンツに合う羽織りのおすすめ（最大3着）・その他・NG羽織りを算出する純粋関数。
+ * パンツとのNGだけでなく、トップス×羽織り間のNG（ngIds / wifeNgPairs）もNGリストへ隔離しおすすめから除外する。
  */
 export function recommendOuterwearsForOutfit(params: {
   baseShirt: ClosetItem;
@@ -1062,12 +1190,22 @@ export function recommendOuterwearsForOutfit(params: {
   for (const outer of availableOuterwears) {
     if (outer.archived || !outer.isOuterwear || outer.id === baseShirt.id) continue;
 
-    const ngCheck = checkIsNgPair(outer.id, basePants.id, itemMap, wifeNgPairs);
-    if (ngCheck.isNg) {
+    const pantsNg = checkIsNgPair(outer.id, basePants.id, itemMap, wifeNgPairs);
+    const shirtNg = checkIsShirtPairNg(outer.id, baseShirt.id, itemMap, wifeNgPairs);
+    if (pantsNg.isNg || shirtNg.isNg) {
+      let reason = pantsNg.reason;
+      if (pantsNg.isNg && shirtNg.isNg) {
+        reason =
+          pantsNg.reason === shirtNg.reason
+            ? pantsNg.reason
+            : `トップス: ${shirtNg.reason} / パンツ: ${pantsNg.reason}`;
+      } else if (shirtNg.isNg) {
+        reason = `トップス（${baseShirt.name}）とNG: ${shirtNg.reason}`;
+      }
       ngList.push({
         outerwear: outer,
-        reason: ngCheck.reason,
-        isWifeNg: ngCheck.isWifeNg,
+        reason,
+        isWifeNg: pantsNg.isWifeNg || shirtNg.isWifeNg,
       });
       continue;
     }

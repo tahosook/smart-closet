@@ -1258,9 +1258,115 @@ describe('Domain Recommendations, Outerwear UX, Gallery & Wardrobe Archive', () 
       wifeNgPairs: [{ shirtId: 'S2', pantsId: 'P2', reason: '奥様NG指定', createdAt: '2026-12-16' }],
       todayStr,
     });
-    assert.equal(topsForS10.recommendedTops[0].id, 'S1'); // S1 has common valid P2; S2 has 0 common valid pants
+    assert.deepEqual(topsForS10.recommendedTops.map((t) => t.id), ['S1']); // S2 has 0 common valid pants, excluded from recommendedTops
     assert.ok(!topsForS10.recommendedTops.some((t) => t.id === 'S3')); // remote-only tee excluded in office
     assert.ok(getLayeringHarmonyAdjustment(outerNavy, shirtWhite) > getLayeringHarmonyAdjustment(outerNavy, shirtNavy));
+
+    // 5b. Review fix #1: Top × Outerwear NG (ngIds / wifeNgPairs) is excluded from recommendations & isolated in Step 3 picker
+    const shirtWithOuterNg = { ...shirtWhite, ngIds: ['S11'], ngReason: '白シャツ×チャコール羽織りの重ね着NG' };
+    const outerMapWithShirtNg = new Map([
+      ...allShirts.map((s) => [s.id, s.id === 'S1' ? shirtWithOuterNg : s]),
+      ...allPants.map((p) => [p.id, p]),
+    ]);
+    const topsForS11WithNg = selectRecommendedTopsForOuterwear({
+      outerwear: outerCharcoal,
+      shirts: [shirtWithOuterNg, shirtNavy, teeRemote],
+      pants: allPants,
+      scene: 'office',
+      sleeveCategory: 'long',
+      wearHistory: [],
+      wifeNgPairs: [],
+      todayStr,
+    });
+    assert.ok(!topsForS11WithNg.recommendedTops.some((t) => t.id === 'S1'));
+    assert.ok(!topsForS11WithNg.matchingTops.some((t) => t.id === 'S1'));
+    assert.equal(topsForS11WithNg.nextSelectedTopId, 'S2');
+
+    // Also test Wife NG between top & outerwear
+    const topsForS11WifeNg = selectRecommendedTopsForOuterwear({
+      outerwear: outerCharcoal,
+      shirts: allShirts,
+      pants: allPants,
+      scene: 'office',
+      sleeveCategory: 'long',
+      wearHistory: [],
+      wifeNgPairs: [{ shirtId: 'S1', pantsId: 'S11', reason: '奥様NG指定', createdAt: '2026-12-16' }],
+      todayStr,
+    });
+    assert.ok(!topsForS11WifeNg.recommendedTops.some((t) => t.id === 'S1'));
+    assert.equal(topsForS11WifeNg.nextSelectedTopId, 'S2');
+
+    // Step 3 picker isolates outerwear that is NG with baseShirt
+    const pickerShirtNg = recommendOuterwearsForOutfit({
+      baseShirt: shirtWithOuterNg,
+      basePants: pantsGreige, // P2 is valid with both S10 and S11, but S11 is NG with S1
+      scene: 'office',
+      sleeveCategory: 'long',
+      availableOuterwears: [outerNavy, outerCharcoal],
+      itemMap: outerMapWithShirtNg,
+      wifeNgPairs: [],
+      wearHistory: [],
+      todayStr,
+    });
+    assert.deepEqual(pickerShirtNg.recommended.map((r) => r.outerwear.id), ['S10']);
+    assert.deepEqual(pickerShirtNg.ngList.map((n) => n.outerwear.id), ['S11']);
+    assert.ok(pickerShirtNg.ngList[0].reason.includes('トップス'));
+
+    // 5c. Review fix #2: Tops & outerwears with zero valid pants are excluded from recommended & initial selection
+    const deadEndOfficeTopRes = resolveTodayTopSelection({
+      shirts: [shirtNavy, shirtWhite],
+      pants: allPants,
+      scene: 'office',
+      sleeveCategory: 'long',
+      wearHistory: [],
+      wifeNgPairs: [{ shirtId: 'S2', pantsId: 'P2', reason: '奥様NG指定', createdAt: '2026-12-16' }],
+      currentSelectedId: 'S2',
+      todayStr,
+    });
+    // S2 has ngIds: ['P1'], WifeNG on P2, and P3 is sweat (< 3.0) => 0 valid office pants!
+    assert.deepEqual(deadEndOfficeTopRes.recommendedShirts.map((s) => s.id), ['S1']);
+    assert.equal(deadEndOfficeTopRes.nextSelectedShirtId, 'S1');
+
+    const deadEndOuterRes = resolveTodayOuterwearSelection({
+      shirts: [shirtWhite, outerNavy, outerCharcoal],
+      pants: allPants,
+      scene: 'office',
+      sleeveCategory: 'long',
+      wearHistory: [],
+      wifeNgPairs: [{ shirtId: 'S10', pantsId: 'P2', reason: '奥様NG指定', createdAt: '2026-12-16' }],
+      currentSelectedOuterwearId: 'S10',
+      todayStr,
+    });
+    // S10 has ngIds: ['P1'], WifeNG on P2, and P3 is sweat (< 3.0) => 0 valid office pants!
+    assert.deepEqual(deadEndOuterRes.recommendedOuterwears.map((o) => o.id), ['S11']);
+    assert.equal(deadEndOuterRes.nextSelectedOuterwearId, 'S11');
+
+    // When ALL outerwears lack valid pants, recommendedOuterwears is [] and nextSelectedOuterwearId is undefined
+    const allDeadEndOuterRes = resolveTodayOuterwearSelection({
+      shirts: [shirtWhite, outerNavy],
+      pants: allPants,
+      scene: 'office',
+      sleeveCategory: 'long',
+      wearHistory: [],
+      wifeNgPairs: [{ shirtId: 'S10', pantsId: 'P2', reason: '奥様NG指定', createdAt: '2026-12-16' }],
+      todayStr,
+    });
+    assert.deepEqual(allDeadEndOuterRes.recommendedOuterwears, []);
+    assert.equal(allDeadEndOuterRes.nextSelectedOuterwearId, undefined);
+
+    // When ALL tops lack common valid pants with chosen outerwear, recommendedTops is [] and nextSelectedTopId is undefined
+    const allDeadEndTopsForOuter = selectRecommendedTopsForOuterwear({
+      outerwear: outerNavy,
+      shirts: [shirtNavy],
+      pants: allPants,
+      scene: 'office',
+      sleeveCategory: 'long',
+      wearHistory: [],
+      wifeNgPairs: [{ shirtId: 'S2', pantsId: 'P2', reason: '奥様NG指定', createdAt: '2026-12-16' }],
+      todayStr,
+    });
+    assert.deepEqual(allDeadEndTopsForOuter.recommendedTops, []);
+    assert.equal(allDeadEndTopsForOuter.nextSelectedTopId, undefined);
 
     // 6. Step 3 Outerwear Picker recommendations: isolates NG outerwear, ranks compatible & unworn outerwear first
     const pickerResOffice = recommendOuterwearsForOutfit({

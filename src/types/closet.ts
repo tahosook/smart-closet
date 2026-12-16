@@ -525,6 +525,8 @@ export interface ResolveTodayTopSelectionParams {
   wearHistory: WearRecord[];
   currentSelectedId?: string;
   todayStr?: string;
+  pants?: ClosetItem[];
+  wifeNgPairs?: WifeNgPair[];
 }
 
 export type TodayStartMode = 'top' | 'outerwear';
