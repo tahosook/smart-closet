@@ -51,15 +51,21 @@ export {
   checkIsNgPair,
   getAffinityReason,
   calculateRecommendationsForShirt,
+  calculateRecommendationsForOutfit,
   isShirtMatchingSleeveCategory,
   isCollaredShirtTop,
   isTopMatchingScene,
   getTodayDateString,
+  computeWearRotationMetrics,
+  getLayeringHarmonyAdjustment,
   selectRecommendedShirtsForToday,
   getAvailableOuterwearsForTop,
   getYesterdayWornOuterwearIds,
   shouldAutoOpenOuterwearPicker,
   resolveTodayTopSelection,
+  resolveTodayOuterwearSelection,
+  selectRecommendedTopsForOuterwear,
+  recommendOuterwearsForOutfit,
 } from './recommendations';
 
 export {

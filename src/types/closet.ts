@@ -98,12 +98,24 @@ export interface RecommendationResult {
   pants: ClosetItem;
   rank: number;
   isYesterdayWorn: boolean;
+  coolingTier?: number;
   score: number;
   affinityReason: string;
   dressScore: number;
   comfortScore: number;
   isOfficeRecommend: boolean;
   isRemoteRecommend: boolean;
+  isOuterwearOfficeRecommend?: boolean;
+  isOuterwearRemoteRecommend?: boolean;
+}
+
+export interface NgPantsCandidateResult {
+  pants: ClosetItem;
+  reason: string;
+  isWifeNg: boolean;
+  ngSource?: 'shirt' | 'outerwear' | 'both' | 'dress';
+  shirtIsWifeNg?: boolean;
+  outerwearIsWifeNg?: boolean;
 }
 
 export type SyncStatus = 'unconfigured' | 'idle' | 'syncing' | 'synced' | 'offline_pending' | 'error';
@@ -515,6 +527,16 @@ export interface ResolveTodayTopSelectionParams {
   todayStr?: string;
 }
 
+export type TodayStartMode = 'top' | 'outerwear';
+
+export interface WearRotationMetrics {
+  coolingTier: number; // 0: 4日以上前または未着用, 1: 2〜3日前, 2: 昨日（または直近記録日）
+  daysSinceLastWorn: number;
+  recentWearCount: number;
+  totalWearCount: number;
+  rotationScore: number;
+}
+
 export interface TodayTopSelectionResult {
   recommendedShirts: ClosetItem[];
   matchingSingleShirts: ClosetItem[];
@@ -522,6 +544,93 @@ export interface TodayTopSelectionResult {
   hiddenSingleShirts: ClosetItem[];
   hiddenOuterwearShirts: ClosetItem[];
   nextSelectedShirtId?: string;
+}
+
+export interface CalculateRecommendationsForOutfitParams {
+  shirtId: string;
+  outerwearId?: string;
+  scene: SceneMode;
+  itemMap: Map<string, ClosetItem>;
+  pants: ClosetItem[];
+  wifeNgPairs: WifeNgPair[];
+  yesterdayWornPantsIds: Set<string>;
+  wearHistory?: WearRecord[];
+  todayStr?: string;
+}
+
+export interface RecommendedOuterwearScoredItem {
+  outerwear: ClosetItem;
+  coolingTier: number;
+  daysSinceLastWorn: number;
+  recentWearCount: number;
+  totalWearCount: number;
+  priorityScore: number;
+  hasValidPants: boolean;
+  hasSceneRecPants: boolean;
+}
+
+export interface ResolveTodayOuterwearSelectionParams {
+  shirts: ClosetItem[];
+  pants: ClosetItem[];
+  scene: SceneMode;
+  sleeveCategory: SleeveCategory;
+  wearHistory: WearRecord[];
+  wifeNgPairs: WifeNgPair[];
+  currentSelectedOuterwearId?: string;
+  todayStr?: string;
+  limit?: number;
+}
+
+export interface TodayOuterwearSelectionResult {
+  recommendedOuterwears: ClosetItem[];
+  matchingOuterwears: ClosetItem[];
+  hiddenOuterwears: ClosetItem[];
+  scoredCandidates: RecommendedOuterwearScoredItem[];
+  nextSelectedOuterwearId?: string;
+}
+
+export interface SelectRecommendedTopsForOuterwearParams {
+  outerwear: ClosetItem;
+  shirts: ClosetItem[];
+  pants: ClosetItem[];
+  scene: SceneMode;
+  sleeveCategory: SleeveCategory;
+  wearHistory: WearRecord[];
+  wifeNgPairs: WifeNgPair[];
+  currentSelectedTopId?: string;
+  todayStr?: string;
+  limit?: number;
+}
+
+export interface TopsForOuterwearResult {
+  recommendedTops: ClosetItem[];
+  matchingTops: ClosetItem[];
+  hiddenTops: ClosetItem[];
+  scoredCandidates: RecommendedShirtScoredItem[];
+  nextSelectedTopId?: string;
+}
+
+export interface RecommendedOuterwearForOutfitItem {
+  outerwear: ClosetItem;
+  isYesterdayWorn: boolean;
+  coolingTier: number;
+  compatTier: number; // 2: primary推奨, 1: secondary推奨, 0: 着用可
+  score: number;
+  reasonLabel: string;
+}
+
+export interface NgOuterwearCandidate {
+  outerwear: ClosetItem;
+  reason: string;
+  isWifeNg: boolean;
+}
+
+export interface OuterwearPickerRecommendationsResult {
+  recommended: RecommendedOuterwearForOutfitItem[];
+  otherMatching: RecommendedOuterwearForOutfitItem[];
+  hiddenOk: RecommendedOuterwearForOutfitItem[];
+  ngList: NgOuterwearCandidate[];
+  isUsingTempFallback: boolean;
 }
 
 

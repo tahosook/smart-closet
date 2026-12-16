@@ -11,15 +11,21 @@ import {
 } from '../../src/utils/garmentRegistration.ts';
 import {
   calculateRecommendationsForShirt,
+  calculateRecommendationsForOutfit,
   getAffinityReason,
   isShirtMatchingSleeveCategory,
   isCollaredShirtTop,
   isTopMatchingScene,
+  computeWearRotationMetrics,
+  getLayeringHarmonyAdjustment,
   selectRecommendedShirtsForToday,
   getAvailableOuterwearsForTop,
   getYesterdayWornOuterwearIds,
   shouldAutoOpenOuterwearPicker,
   resolveTodayTopSelection,
+  resolveTodayOuterwearSelection,
+  selectRecommendedTopsForOuterwear,
+  recommendOuterwearsForOutfit,
 } from '../../src/utils/recommendations.ts';
 import {
   analyzeWardrobeStats,
@@ -980,5 +986,313 @@ describe('Domain Recommendations, Outerwear UX, Gallery & Wardrobe Archive', () 
     assert.ok(getAffinityReason(newSaxShirt, newNavySlacks, 'office').includes('濃紺スラックス'));
     assert.ok(getAffinityReason(newSaxShirt, newGreigeChino, 'office').includes('寒色シャツと美しく調和'));
     assert.ok(getAffinityReason(newSaxShirt, newGreigeChino, 'remote').includes('快適度 4.5'));
+  });
+
+  test('Shared wear rotation scoring across pants, outerwear-first flow, and Step 3 outerwear picker', () => {
+    const shirtWhite = {
+      id: 'S1',
+      category: 'shirt',
+      name: '白無地長袖シャツ',
+      color: '白',
+      imageUrl: '/images/S1.jpg',
+      seasonSleeve: '長袖・通年',
+      dressScore: 4.0,
+      comfortScore: 4.5,
+      officeRecommendIds: ['P1', 'P2'],
+      remoteRecommendIds: ['P1'],
+      ngIds: [],
+      ngReason: 'なし',
+      notes: '',
+      isOuterwear: false,
+    };
+    const shirtNavy = {
+      id: 'S2',
+      category: 'shirt',
+      name: '濃紺無地長袖シャツ',
+      color: '濃紺',
+      imageUrl: '/images/S2.jpg',
+      seasonSleeve: '長袖・通年',
+      dressScore: 4.0,
+      comfortScore: 4.0,
+      officeRecommendIds: ['P2'],
+      remoteRecommendIds: ['P2'],
+      ngIds: ['P1'],
+      ngReason: '上下濃紺で作業着見えするため',
+      notes: '',
+      isOuterwear: false,
+    };
+    const teeRemote = {
+      id: 'S3',
+      category: 'shirt',
+      name: '白無地長袖Tシャツ',
+      color: '白',
+      imageUrl: '/images/S3.jpg',
+      seasonSleeve: '長袖・通年',
+      dressScore: 2.5,
+      comfortScore: 5.0,
+      officeRecommendIds: [],
+      remoteRecommendIds: ['P3'],
+      ngIds: [],
+      ngReason: 'なし',
+      notes: '',
+      isOuterwear: false,
+    };
+
+    const outerNavy = {
+      id: 'S10',
+      category: 'shirt',
+      name: '濃紺ウールカーディガン',
+      color: '濃紺',
+      imageUrl: '/images/S10.jpg',
+      seasonSleeve: '長袖・秋冬',
+      dressScore: 4.0,
+      comfortScore: 4.0,
+      officeRecommendIds: ['P2'],
+      remoteRecommendIds: ['P2', 'P3'],
+      ngIds: ['P1'],
+      ngReason: '上下濃紺のためNG',
+      notes: '',
+      isOuterwear: true,
+    };
+    const outerCharcoal = {
+      id: 'S11',
+      category: 'shirt',
+      name: 'チャコールジップカーディガン',
+      color: 'チャコール',
+      imageUrl: '/images/S11.jpg',
+      seasonSleeve: '長袖・秋冬',
+      dressScore: 3.5,
+      comfortScore: 4.5,
+      officeRecommendIds: ['P1', 'P2'],
+      remoteRecommendIds: ['P1', 'P3'],
+      ngIds: [],
+      ngReason: 'なし',
+      notes: '',
+      isOuterwear: true,
+    };
+    const outerHoodie = {
+      id: 'S12',
+      category: 'shirt',
+      name: 'グレー裏毛ジップパーカー',
+      color: 'ライトグレー',
+      imageUrl: '/images/S12.jpg',
+      seasonSleeve: '長袖・春秋',
+      dressScore: 2.0,
+      comfortScore: 5.0,
+      officeRecommendIds: [],
+      remoteRecommendIds: ['P3'],
+      ngIds: [],
+      ngReason: 'なし',
+      notes: '',
+      isOuterwear: true,
+    };
+    const outerSummer = {
+      id: 'S13',
+      category: 'shirt',
+      name: '薄手半袖リネンカーディガン',
+      color: 'ベージュ',
+      imageUrl: '/images/S13.jpg',
+      seasonSleeve: '春夏・半袖',
+      dressScore: 3.0,
+      comfortScore: 4.5,
+      officeRecommendIds: ['P1'],
+      remoteRecommendIds: ['P1'],
+      ngIds: [],
+      ngReason: 'なし',
+      notes: '',
+      isOuterwear: true,
+    };
+
+    const pantsNavy = {
+      id: 'P1',
+      category: 'pants',
+      name: '濃紺テーパードスラックス',
+      color: '濃紺',
+      imageUrl: '/images/P1.jpg',
+      seasonSleeve: '通年',
+      dressScore: 4.5,
+      comfortScore: 3.5,
+      officeRecommendIds: ['S1', 'S11'],
+      remoteRecommendIds: ['S1', 'S11'],
+      ngIds: ['S2', 'S10'],
+      ngReason: '上下濃紺のためNG',
+      notes: '',
+    };
+    const pantsGreige = {
+      id: 'P2',
+      category: 'pants',
+      name: 'グレージュチノトラウザー',
+      color: 'グレージュ',
+      imageUrl: '/images/P2.jpg',
+      seasonSleeve: '通年',
+      dressScore: 4.0,
+      comfortScore: 4.0,
+      officeRecommendIds: ['S1', 'S2', 'S10', 'S11'],
+      remoteRecommendIds: ['S1', 'S2', 'S10', 'S11'],
+      ngIds: [],
+      ngReason: 'なし',
+      notes: '',
+    };
+    const pantsSweat = {
+      id: 'P3',
+      category: 'pants',
+      name: '黒スウェットパンツ',
+      color: '黒',
+      imageUrl: '/images/P3.jpg',
+      seasonSleeve: '通年',
+      dressScore: 2.0,
+      comfortScore: 5.0,
+      officeRecommendIds: [],
+      remoteRecommendIds: ['S3', 'S10', 'S12'],
+      ngIds: [],
+      ngReason: 'なし',
+      notes: '',
+    };
+
+    const allShirts = [shirtWhite, shirtNavy, teeRemote, outerNavy, outerCharcoal, outerHoodie, outerSummer];
+    const allPants = [pantsNavy, pantsGreige, pantsSweat];
+    const itemMap = new Map([...allShirts, ...allPants].map((i) => [i.id, i]));
+
+    // 1. Shared rotation metrics (shirt & outerwear count both shirtId and outerwearId; pants counts pantsId)
+    const todayStr = '2026-12-16';
+    const sampleHistory = [
+      { id: 'w1', date: '2026-12-15', shirtId: 'S1', pantsId: 'P1', outerwearId: 'S10', scene: 'office', timestamp: 10 },
+      { id: 'w2', date: '2026-12-13', shirtId: 'S2', pantsId: 'P2', outerwearId: 'S11', scene: 'office', timestamp: 9 },
+      { id: 'w3', date: '2026-12-10', shirtId: 'S1', pantsId: 'P1', scene: 'office', timestamp: 8 },
+    ];
+    const p1Rot = computeWearRotationMetrics({ itemId: 'P1', category: 'pants', wearHistory: sampleHistory, todayStr });
+    const p2Rot = computeWearRotationMetrics({ itemId: 'P2', category: 'pants', wearHistory: sampleHistory, todayStr });
+    const p3Rot = computeWearRotationMetrics({ itemId: 'P3', category: 'pants', wearHistory: sampleHistory, todayStr });
+    assert.equal(p1Rot.coolingTier, 2);
+    assert.equal(p2Rot.coolingTier, 1);
+    assert.equal(p3Rot.coolingTier, 0);
+    assert.ok(p3Rot.rotationScore > p2Rot.rotationScore);
+
+    const s10Rot = computeWearRotationMetrics({ itemId: 'S10', category: 'shirt', wearHistory: sampleHistory, todayStr });
+    assert.equal(s10Rot.coolingTier, 2);
+    assert.equal(s10Rot.totalWearCount, 1);
+
+    // 2. Normal top->pants recommendation applies wear rotation within same compatibility tier
+    // S1 recommends both P1 (dress 4.5) and P2 (dress 4.0). Without history P1 beats P2; if P1 was worn twice recently (3+ days ago, so not coolingTier 2) and P2 never worn, P2 ranks #1!
+    const rotationHistory = [
+      { id: 'r1', date: '2026-12-10', shirtId: 'S2', pantsId: 'P1', scene: 'office', timestamp: 1 },
+      { id: 'r2', date: '2026-12-06', shirtId: 'S2', pantsId: 'P1', scene: 'office', timestamp: 2 },
+    ];
+    const s1RecsWithRotation = calculateRecommendationsForShirt(
+      'S1',
+      'office',
+      itemMap,
+      allPants,
+      [],
+      new Set(),
+      rotationHistory,
+      todayStr
+    );
+    assert.equal(s1RecsWithRotation.recommended[0].pants.id, 'P2');
+    assert.equal(s1RecsWithRotation.recommended[1].pants.id, 'P1');
+    assert.ok(s1RecsWithRotation.ngList.some((n) => n.pants.id === 'P3')); // office dressScore < 3.0 still excluded
+
+    // 3. 3-piece outfit pants recommendations: excludes NG from either top or outerwear, keeps both-recommended above single-recommended
+    const outfitRecs = calculateRecommendationsForOutfit({
+      shirtId: 'S1',
+      outerwearId: 'S10', // S10 has ngIds: ['P1']
+      scene: 'office',
+      itemMap,
+      pants: allPants,
+      wifeNgPairs: [],
+      yesterdayWornPantsIds: new Set(),
+      wearHistory: [],
+      todayStr,
+    });
+    assert.deepEqual(outfitRecs.recommended.map((r) => r.pants.id), ['P2']);
+    const p1NgEntry = outfitRecs.ngList.find((n) => n.pants.id === 'P1');
+    assert.ok(p1NgEntry);
+    assert.equal(p1NgEntry.ngSource, 'outerwear');
+
+    // Wife NG on outerwear excludes P2 as well
+    const outfitWithWifeNg = calculateRecommendationsForOutfit({
+      shirtId: 'S1',
+      outerwearId: 'S10',
+      scene: 'office',
+      itemMap,
+      pants: allPants,
+      wifeNgPairs: [{ shirtId: 'S10', pantsId: 'P2', reason: '奥様NG指定', createdAt: '2026-12-16' }],
+      yesterdayWornPantsIds: new Set(),
+      wearHistory: [],
+      todayStr,
+    });
+    const p2WifeNg = outfitWithWifeNg.ngList.find((n) => n.pants.id === 'P2');
+    assert.ok(p2WifeNg);
+    assert.equal(p2WifeNg.isWifeNg, true);
+    assert.equal(p2WifeNg.outerwearIsWifeNg, true);
+    assert.equal(p2WifeNg.shirtIsWifeNg, false);
+
+    // 4. Outerwear-first Step 1: prioritizes scene-fit & unworn outerwear, excludes summer short-sleeve from long
+    const outerStep1Office = resolveTodayOuterwearSelection({
+      shirts: allShirts,
+      pants: allPants,
+      scene: 'office',
+      sleeveCategory: 'long',
+      wearHistory: [
+        { id: 'oh1', date: '2026-12-15', shirtId: 'S1', pantsId: 'P2', outerwearId: 'S10', scene: 'office', timestamp: 1 },
+      ],
+      wifeNgPairs: [],
+      todayStr,
+    });
+    assert.ok(!outerStep1Office.matchingOuterwears.some((o) => o.id === 'S13'));
+    assert.ok(outerStep1Office.hiddenOuterwears.some((o) => o.id === 'S13'));
+    assert.deepEqual(
+      outerStep1Office.recommendedOuterwears.map((o) => o.id),
+      ['S11', 'S10', 'S12']
+    ); // S11 (office-fit, unworn) > S10 (office-fit, worn yesterday) > S12 (dressScore 2.0 < 3.0)
+
+    // 5. Outerwear-first Step 2a: avoids dead-end top+outerwear pairs and applies layering harmony + rotation
+    // If S10 (only valid office pants = P2) is chosen, and S2 is worn with P2 Wife NG? Wait: if P2 is Wife NG with S2, S2 has NO common valid office pants with S10 (because P1 is NG with S10 & S2, P3 is sweat)!
+    const topsForS10 = selectRecommendedTopsForOuterwear({
+      outerwear: outerNavy,
+      shirts: allShirts,
+      pants: allPants,
+      scene: 'office',
+      sleeveCategory: 'long',
+      wearHistory: [],
+      wifeNgPairs: [{ shirtId: 'S2', pantsId: 'P2', reason: '奥様NG指定', createdAt: '2026-12-16' }],
+      todayStr,
+    });
+    assert.equal(topsForS10.recommendedTops[0].id, 'S1'); // S1 has common valid P2; S2 has 0 common valid pants
+    assert.ok(!topsForS10.recommendedTops.some((t) => t.id === 'S3')); // remote-only tee excluded in office
+    assert.ok(getLayeringHarmonyAdjustment(outerNavy, shirtWhite) > getLayeringHarmonyAdjustment(outerNavy, shirtNavy));
+
+    // 6. Step 3 Outerwear Picker recommendations: isolates NG outerwear, ranks compatible & unworn outerwear first
+    const pickerResOffice = recommendOuterwearsForOutfit({
+      baseShirt: shirtWhite,
+      basePants: pantsNavy, // S10 is NG with P1
+      scene: 'office',
+      sleeveCategory: 'long',
+      availableOuterwears: [outerNavy, outerCharcoal, outerHoodie, outerSummer],
+      itemMap,
+      wifeNgPairs: [],
+      wearHistory: [],
+      todayStr,
+    });
+    assert.equal(pickerResOffice.ngList.length, 1);
+    assert.equal(pickerResOffice.ngList[0].outerwear.id, 'S10');
+    assert.equal(pickerResOffice.recommended[0].outerwear.id, 'S11');
+    assert.equal(pickerResOffice.isUsingTempFallback, false);
+
+    // Fallback to hidden outerwear when matching sleeve has no non-NG outerwear (e.g. summer short sleeve)
+    const pickerResShortFallback = recommendOuterwearsForOutfit({
+      baseShirt: shirtWhite,
+      basePants: pantsNavy,
+      scene: 'office',
+      sleeveCategory: 'short',
+      availableOuterwears: [outerNavy, outerCharcoal],
+      itemMap,
+      wifeNgPairs: [],
+      wearHistory: [],
+      todayStr,
+    });
+    assert.equal(pickerResShortFallback.isUsingTempFallback, true);
+    assert.deepEqual(pickerResShortFallback.recommended.map((r) => r.outerwear.id), ['S11']);
+    assert.deepEqual(pickerResShortFallback.ngList.map((n) => n.outerwear.id), ['S10']);
   });
 });

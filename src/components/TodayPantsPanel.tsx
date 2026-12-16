@@ -6,21 +6,40 @@ import {
   ChevronDown,
   ChevronUp,
   Maximize2,
+  Sparkles,
   Undo2,
   X,
 } from 'lucide-react';
-import { ClosetItem, RecommendationResult, WearRecord } from '../types/closet';
+import {
+  ClosetItem,
+  NgPantsCandidateResult,
+  RecommendationResult,
+  TodayStartMode,
+  WearRecord,
+} from '../types/closet';
 import { formatGarmentMeasurements } from '../utils/garmentColors';
+import { GarmentSelectCard } from './GarmentSelectCard';
 import { ItemImage } from './ItemImage';
 
-export interface NgPantsCandidate {
-  pants: ClosetItem;
-  reason: string;
-  isWifeNg: boolean;
+export type NgPantsCandidate = NgPantsCandidateResult;
+
+export interface OuterwearTopSelectionConfig {
+  recommendedTops: ClosetItem[];
+  matchingTops: ClosetItem[];
+  hiddenTops: ClosetItem[];
+  showAllTops: boolean;
+  onToggleShowAllTops: () => void;
+  showHiddenTops: boolean;
+  onToggleShowHiddenTops: () => void;
+  onSelectTop: (topId: string) => void;
+  onZoomTop: (items: ClosetItem[], currentItemId: string) => void;
 }
 
 export interface TodayPantsPanelProps {
   selectedShirt: ClosetItem;
+  startMode?: TodayStartMode;
+  selectedOuterwear?: ClosetItem;
+  outerwearTopSelection?: OuterwearTopSelectionConfig;
   todayRecord?: WearRecord;
   todayOuterwear?: ClosetItem;
   todayAvailableOuterwearsCount: number;
@@ -36,20 +55,26 @@ export interface TodayPantsPanelProps {
   isSelectedPantsInNg: boolean;
   recommendationsRef: React.RefObject<HTMLElement>;
   onScrollToShirts: () => void;
-  onZoomPair: (pair: { shirt: ClosetItem; pants: ClosetItem }) => void;
+  onZoomPair: (pair: { shirt: ClosetItem; pants: ClosetItem; outerwear?: ClosetItem }) => void;
   onSelectWear: (pants: ClosetItem) => void;
   onRegisterWifeNg: (pants: ClosetItem) => void;
   onRemoveWifeNg: (pants: ClosetItem) => void;
+  onRemoveOuterwearWifeNg?: (pants: ClosetItem) => void;
   onOpenOuterwearPicker: () => void;
   onClearTodayOuterwear: () => void;
 }
 
+const TOP_RANK_LABELS = ['🥇 第1候補', '🥈 第2候補', '🥉 第3候補'];
+
 /**
- * 朝モード右ペイン: 選択中トップスのコンテキスト、おすすめパンツ（写真拡大版）、
- * その他の着用可能パンツ、およびNGパンツ一覧アコーディオン。
+ * 朝モード右ペイン: 選択中トップスのコンテキスト、（羽織り起点時は合うトップス選択）、
+ * おすすめパンツ（写真拡大版）、その他の着用可能パンツ、およびNGパンツ一覧アコーディオン。
  */
 export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
   selectedShirt,
+  startMode = 'top',
+  selectedOuterwear,
+  outerwearTopSelection,
   todayRecord,
   todayOuterwear,
   todayAvailableOuterwearsCount,
@@ -69,9 +94,24 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
   onSelectWear,
   onRegisterWifeNg,
   onRemoveWifeNg,
+  onRemoveOuterwearWifeNg,
   onOpenOuterwearPicker,
   onClearTodayOuterwear,
 }) => {
+  const isOuterwearMode = startMode === 'outerwear' && Boolean(selectedOuterwear);
+  const contextItem = isOuterwearMode && selectedOuterwear ? selectedOuterwear : selectedShirt;
+  const previewOuterwear = isOuterwearMode ? selectedOuterwear : undefined;
+
+  const isPairTodayChosen = (pantsId: string) => {
+    if (!todayRecord) return false;
+    if (todayRecord.shirtId !== selectedShirt.id || todayRecord.pantsId !== pantsId) {
+      return false;
+    }
+    if (isOuterwearMode && selectedOuterwear) {
+      return todayRecord.outerwearId === selectedOuterwear.id;
+    }
+    return true;
+  };
   const renderTodayOuterwearShortcut = () => {
     if (!todayRecord || (!todayOuterwear && todayAvailableOuterwearsCount === 0)) {
       return null;
@@ -114,22 +154,28 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
     <div className="space-y-4 lg:col-span-7">
       {/* 4. Lower: Instant Pants Decision Panel (Large Photo Cards) */}
       <section ref={recommendationsRef} className="scroll-mt-16 space-y-3 pt-1 lg:pt-0">
-        <div className="flex items-center justify-between px-1">
+        <div className="flex items-center justify-between px-1 gap-2">
           <h2 className="text-sm font-bold text-slate-200 flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-            <span>【1秒即決】おすすめパンツ（写真拡大版）</span>
+            <span>
+              {isOuterwearMode
+                ? '【1秒即決】羽織り起点の3着コーデ'
+                : '【1秒即決】おすすめパンツ（写真拡大版）'}
+            </span>
           </h2>
-          <span className="text-xs text-slate-400">
-            {selectedShirt.name.split('（')[0]} に合う候補
+          <span className="text-xs text-slate-400 truncate">
+            {isOuterwearMode && selectedOuterwear
+              ? `${selectedOuterwear.name.split('（')[0]} ＋ ${selectedShirt.name.split('（')[0]}`
+              : `${selectedShirt.name.split('（')[0]} に合う候補`}
           </span>
         </div>
 
-        {/* Selected Shirt Context Capsule with Mobile Quick Return */}
+        {/* Selected Context Capsule with Mobile Quick Return */}
         <div className="p-2.5 bg-slate-800/80 border border-slate-700/80 rounded-xl flex items-center justify-between gap-3 shadow-sm">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-slate-900 border border-slate-700/60">
               <ItemImage
-                item={selectedShirt}
+                item={contextItem}
                 showBadge={false}
                 className="w-full h-full"
                 imgClassName="object-contain"
@@ -137,20 +183,26 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[10px] font-bold text-blue-400">{selectedShirt.id}</span>
-                <div className="text-xs font-bold text-white truncate">{selectedShirt.name}</div>
-                {selectedShirt.isOuterwear && (
+                <span
+                  className={`text-[10px] font-bold ${
+                    isOuterwearMode ? 'text-amber-400' : 'text-blue-400'
+                  }`}
+                >
+                  {contextItem.id}
+                </span>
+                <div className="text-xs font-bold text-white truncate">{contextItem.name}</div>
+                {contextItem.isOuterwear && (
                   <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
                     🧥 羽織り
                   </span>
                 )}
-                {selectedShirt.color && (
+                {contextItem.color && (
                   <span className="px-1.5 py-0.5 rounded text-[9px] font-medium text-slate-300 bg-slate-900 border border-slate-700">
-                    🎨 {selectedShirt.color}
+                    🎨 {contextItem.color}
                   </span>
                 )}
               </div>
-              <div className="text-[11px] text-slate-400 truncate mt-0.5">{selectedShirt.notes}</div>
+              <div className="text-[11px] text-slate-400 truncate mt-0.5">{contextItem.notes}</div>
             </div>
           </div>
 
@@ -158,24 +210,149 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
             type="button"
             onClick={onScrollToShirts}
             className="lg:hidden flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-3 py-2 -my-1 rounded-lg bg-blue-950/70 hover:bg-blue-900 border border-blue-700/50 text-[11px] font-bold text-blue-300 flex-shrink-0 transition-colors active:scale-95 shadow"
-            title="トップス一覧へ戻る"
+            title={isOuterwearMode ? '羽織り一覧へ戻る' : 'トップス一覧へ戻る'}
           >
             <ArrowUp className="w-3.5 h-3.5" />
-            <span>トップス変更</span>
+            <span>{isOuterwearMode ? '羽織り変更' : 'トップス変更'}</span>
           </button>
         </div>
+
+        {/* Step 2a (Outerwear-first mode only): Recommended single-piece tops for chosen outerwear */}
+        {isOuterwearMode && outerwearTopSelection && (
+          <div className="p-3 rounded-2xl bg-slate-900/70 border border-slate-700/80 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-blue-300">
+                <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                <span>この羽織りに合うトップス（1枚もの）</span>
+              </div>
+              <span className="text-[10px] text-slate-400">
+                おすすめ {outerwearTopSelection.recommendedTops.length}着 / 気温適合{' '}
+                {outerwearTopSelection.matchingTops.length}着
+              </span>
+            </div>
+
+            {!outerwearTopSelection.showAllTops ? (
+              outerwearTopSelection.recommendedTops.length > 0 ? (
+                <div className="grid grid-cols-3 gap-2">
+                  {outerwearTopSelection.recommendedTops.map((top, idx) => (
+                    <GarmentSelectCard
+                      key={top.id}
+                      item={top}
+                      isSelected={top.id === selectedShirt.id}
+                      onSelect={() => outerwearTopSelection.onSelectTop(top.id)}
+                      onZoom={() =>
+                        outerwearTopSelection.onZoomTop(
+                          outerwearTopSelection.recommendedTops,
+                          top.id
+                        )
+                      }
+                      accentTone="blue"
+                      showColor
+                      rankBadge={TOP_RANK_LABELS[idx]}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-400 text-center">
+                  気温・シーンに合う1枚ものトップスがありません。下の「気温外のトップスも見る」から選べます。
+                </div>
+              )
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                {outerwearTopSelection.matchingTops.map((top) => (
+                  <GarmentSelectCard
+                    key={top.id}
+                    item={top}
+                    isSelected={top.id === selectedShirt.id}
+                    onSelect={() => outerwearTopSelection.onSelectTop(top.id)}
+                    onZoom={() =>
+                      outerwearTopSelection.onZoomTop(outerwearTopSelection.matchingTops, top.id)
+                    }
+                    accentTone="blue"
+                    showColor
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-col gap-1.5">
+              {outerwearTopSelection.matchingTops.length >
+                outerwearTopSelection.recommendedTops.length && (
+                <button
+                  type="button"
+                  onClick={outerwearTopSelection.onToggleShowAllTops}
+                  className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-800/50 hover:bg-slate-800 border border-slate-700/60 text-[11px] font-medium text-slate-300 flex items-center justify-between transition-colors"
+                >
+                  <span>
+                    {outerwearTopSelection.showAllTops
+                      ? '✨ おすすめのトップスに絞る'
+                      : `👕 気温に合うトップスを全部見る（全${outerwearTopSelection.matchingTops.length}着）`}
+                  </span>
+                  {outerwearTopSelection.showAllTops ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+              )}
+
+              {outerwearTopSelection.hiddenTops.length > 0 && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={outerwearTopSelection.onToggleShowHiddenTops}
+                    className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 text-[11px] font-medium text-slate-400 hover:text-slate-200 flex items-center justify-between transition-colors"
+                  >
+                    <span>
+                      {outerwearTopSelection.showHiddenTops
+                        ? '気温外のトップスを折りたたむ'
+                        : `今日の気温外のトップスも見る（${outerwearTopSelection.hiddenTops.length}着）`}
+                    </span>
+                    {outerwearTopSelection.showHiddenTops ? (
+                      <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                    )}
+                  </button>
+                  {outerwearTopSelection.showHiddenTops && (
+                    <div className="grid grid-cols-3 gap-2 mt-2">
+                      {outerwearTopSelection.hiddenTops.map((top) => (
+                        <GarmentSelectCard
+                          key={top.id}
+                          item={top}
+                          isSelected={top.id === selectedShirt.id}
+                          onSelect={() => outerwearTopSelection.onSelectTop(top.id)}
+                          onZoom={() =>
+                            outerwearTopSelection.onZoomTop(
+                              outerwearTopSelection.hiddenTops,
+                              top.id
+                            )
+                          }
+                          accentTone="blue"
+                          muted
+                          showColor
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Top Recommendations (1st to 3rd candidates) with ENLARGED photos */}
         {topRecommendations.length === 0 ? (
           <div className="p-6 bg-slate-800/40 border border-dashed border-slate-700 rounded-2xl text-center text-slate-400 text-sm">
-            このトップスに合う推奨パンツがありません。
+            {isOuterwearMode
+              ? 'この羽織りとトップスの組み合わせに合う推奨パンツがありません。'
+              : 'このトップスに合う推奨パンツがありません。'}
           </div>
         ) : (
           <div className="space-y-3.5">
             {topRecommendations.map((rec) => {
               const p = rec.pants;
-              const isTodayChosen =
-                todayRecord?.shirtId === selectedShirt.id && todayRecord?.pantsId === p.id;
+              const isTodayChosen = isPairTodayChosen(p.id);
               const rankLabels = ['🥇 第1候補', '🥈 第2候補', '🥉 第3候補'];
               const rankColors = [
                 'bg-amber-500/20 text-amber-300 border-amber-500/40',
@@ -197,7 +374,9 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                     {/* Enlarged Pants Photo Card (Optimized for 1:2 ~ 3:5 portrait aspect ratio) */}
                     <button
                       type="button"
-                      onClick={() => onZoomPair({ shirt: selectedShirt, pants: p })}
+                      onClick={() =>
+                        onZoomPair({ shirt: selectedShirt, pants: p, outerwear: previewOuterwear })
+                      }
                       className="w-36 h-52 sm:w-44 sm:h-60 flex-shrink-0 rounded-2xl overflow-hidden bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 border border-slate-700/80 shadow-inner relative group cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                       title="タップして上下拡大プレビュー"
                       aria-label={`${selectedShirt.name} × ${p.name} の上下拡大プレビュー`}
@@ -208,13 +387,27 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                         imgClassName="object-contain drop-shadow-md transition-transform group-hover:scale-105"
                       />
 
-                      {/* Mini Shirt Thumbnail overlay in top-right corner */}
-                      <span
-                        className="block absolute top-1.5 right-1.5 w-8 h-10 rounded-lg border border-slate-600/80 overflow-hidden shadow-lg bg-slate-900 pointer-events-none"
-                        title="選択中のトップス"
-                      >
-                        <ItemImage item={selectedShirt} showBadge={false} className="w-full h-full" />
-                      </span>
+                      {/* Mini Top (and Outerwear if in outerwear-first mode) Thumbnail overlay */}
+                      <div className="flex items-center gap-1 absolute top-1.5 right-1.5 pointer-events-none">
+                        {previewOuterwear && (
+                          <span
+                            className="block w-7 h-9 rounded-lg border border-amber-500/70 overflow-hidden shadow-lg bg-slate-900"
+                            title="選択中の羽織り"
+                          >
+                            <ItemImage
+                              item={previewOuterwear}
+                              showBadge={false}
+                              className="w-full h-full"
+                            />
+                          </span>
+                        )}
+                        <span
+                          className="block w-8 h-10 rounded-lg border border-slate-600/80 overflow-hidden shadow-lg bg-slate-900"
+                          title="選択中のトップス"
+                        >
+                          <ItemImage item={selectedShirt} showBadge={false} className="w-full h-full" />
+                        </span>
+                      </div>
 
                       {/* Zoom hint icon */}
                       <span className="flex items-center justify-center absolute bottom-1.5 right-1.5 p-1 rounded-md bg-slate-900/80 text-slate-400 backdrop-blur-sm group-hover:text-white transition-colors pointer-events-none">
@@ -319,8 +512,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
               <div className="grid grid-cols-2 gap-2.5 mt-2">
                 {[...remainingRecommendations, ...otherOk].map((rec) => {
                   const p = rec.pants;
-                  const isTodayChosen =
-                    todayRecord?.shirtId === selectedShirt.id && todayRecord?.pantsId === p.id;
+                  const isTodayChosen = isPairTodayChosen(p.id);
                   return (
                     <div
                       key={p.id}
@@ -332,7 +524,9 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                     >
                       <button
                         type="button"
-                        onClick={() => onZoomPair({ shirt: selectedShirt, pants: p })}
+                        onClick={() =>
+                          onZoomPair({ shirt: selectedShirt, pants: p, outerwear: previewOuterwear })
+                        }
                         className="aspect-[3/4] w-full rounded-xl overflow-hidden bg-slate-950 mb-2 border border-slate-700/40 cursor-pointer block relative group focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                         title="タップして拡大プレビュー"
                         aria-label={`${selectedShirt.name} × ${p.name} の上下拡大プレビュー`}
@@ -422,9 +616,8 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                   このトップスにはNGパンツはありません。すべてのパンツと合わせられます。
                 </div>
               ) : (
-                ngList.map(({ pants: p, reason, isWifeNg }) => {
-                  const isTodayChosen =
-                    todayRecord?.shirtId === selectedShirt.id && todayRecord?.pantsId === p.id;
+                ngList.map(({ pants: p, reason, isWifeNg, shirtIsWifeNg, outerwearIsWifeNg }) => {
+                  const isTodayChosen = isPairTodayChosen(p.id);
                   const isYesterdayWorn = yesterdayWornPantsIds.has(p.id);
 
                   return (
@@ -440,7 +633,13 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                         {/* Photo thumbnail with pair zoom preview (tap to preview & wear) */}
                         <button
                           type="button"
-                          onClick={() => onZoomPair({ shirt: selectedShirt, pants: p })}
+                          onClick={() =>
+                            onZoomPair({
+                              shirt: selectedShirt,
+                              pants: p,
+                              outerwear: previewOuterwear,
+                            })
+                          }
                           className="w-12 h-16 rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0 cursor-pointer group relative focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                           title="タップして上下拡大プレビュー・着用"
                           aria-label={`${selectedShirt.name} × ${p.name} の上下拡大プレビュー・着用`}
@@ -495,16 +694,33 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
 
                       {/* アクションボタン（奥様NG解除ボタン） */}
                       {isWifeNg && (
-                        <div className="flex items-center justify-end pt-0.5">
-                          <button
-                            type="button"
-                            onClick={() => onRemoveWifeNg(p)}
-                            className="min-h-[44px] min-w-[44px] px-3 py-2 bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 rounded-xl transition-colors flex items-center justify-center gap-1 text-xs font-semibold flex-shrink-0 active:scale-[0.98]"
-                            title="🚨 奥様NGを解除する"
-                          >
-                            <Undo2 className="w-3.5 h-3.5 flex-shrink-0" />
-                            <span>🚨 奥様NGを解除する</span>
-                          </button>
+                        <div className="flex items-center justify-end gap-2 flex-wrap pt-0.5">
+                          {(shirtIsWifeNg ?? !outerwearIsWifeNg) && (
+                            <button
+                              type="button"
+                              onClick={() => onRemoveWifeNg(p)}
+                              className="min-h-[44px] min-w-[44px] px-3 py-2 bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 rounded-xl transition-colors flex items-center justify-center gap-1 text-xs font-semibold flex-shrink-0 active:scale-[0.98]"
+                              title="🚨 奥様NGを解除する"
+                            >
+                              <Undo2 className="w-3.5 h-3.5 flex-shrink-0" />
+                              <span>
+                                {isOuterwearMode
+                                  ? '🚨 奥様NGを解除（トップス）'
+                                  : '🚨 奥様NGを解除する'}
+                              </span>
+                            </button>
+                          )}
+                          {isOuterwearMode && outerwearIsWifeNg && onRemoveOuterwearWifeNg && (
+                            <button
+                              type="button"
+                              onClick={() => onRemoveOuterwearWifeNg(p)}
+                              className="min-h-[44px] min-w-[44px] px-3 py-2 bg-slate-800/80 hover:bg-slate-700 text-amber-200 hover:text-white border border-amber-700/60 rounded-xl transition-colors flex items-center justify-center gap-1 text-xs font-semibold flex-shrink-0 active:scale-[0.98]"
+                              title="🚨 羽織りの奥様NGを解除する"
+                            >
+                              <Undo2 className="w-3.5 h-3.5 flex-shrink-0" />
+                              <span>🚨 奥様NGを解除（羽織り）</span>
+                            </button>
+                          )}
                         </div>
                       )}
 
