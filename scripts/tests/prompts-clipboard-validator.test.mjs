@@ -482,4 +482,42 @@ describe('Shopping Consultation Prompt, Clipboard & Repo Validator Guards', () =
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  test('TC 43: prompts separate layering NG (shirt x shirt) from cross-category ngIds instructions', () => {
+    const rawCloset = getClosetFixture();
+    const shirts = rawCloset.items.filter((i) => i.category === 'shirt');
+    const shirtA = shirts[0];
+    const shirtB = shirts[1];
+    const pantsA = rawCloset.items.find((i) => i.category === 'pants');
+    const wifeNgPairs = [
+      { shirtId: shirtA.id, pantsId: pantsA.id, reason: '奥様NG指定', createdAt: '2026-12-16' },
+      { shirtId: shirtA.id, pantsId: shirtB.id, reason: '実績NG（自分で違和感）', createdAt: '2026-12-17' },
+    ];
+
+    const consultPrompt = buildShoppingConsultationPrompt({
+      items: rawCloset.items,
+      wearHistory: [],
+      wifeNgPairs,
+      userMemo: '羽織り検討',
+    });
+    assert.ok(consultPrompt.includes('登録済みの重ね着実績NG（羽織り×トップス'));
+    assert.ok(consultPrompt.includes(`${shirtA.id} × ${shirtB.id}`));
+
+    const quickPrompt = buildQuickRebuildPrompt({
+      items: rawCloset.items,
+      wifeNgPairs,
+    });
+    assert.ok(quickPrompt.includes('登録済みの重ね着実績NG（羽織り×トップス'));
+    assert.ok(quickPrompt.includes('シャツID同士を ngIds に含めないでください'));
+    assert.ok(quickPrompt.includes(`${shirtA.id} × ${shirtB.id}`));
+
+    const fullPrompt = buildWardrobeRebuildPrompt({
+      items: rawCloset.items,
+      contactSheetsCount: 1,
+      wifeNgPairs,
+    });
+    assert.ok(fullPrompt.includes('登録済みの重ね着実績NG（羽織り×トップス'));
+    assert.ok(fullPrompt.includes('シャツID同士を ngIds に含めないでください'));
+    assert.ok(fullPrompt.includes(`${shirtA.id} × ${shirtB.id}`));
+  });
 });

@@ -13,6 +13,7 @@ import {
   normalizeCropBox,
   validateGarmentMeasurements,
 } from './garmentColors';
+import { getCanonicalNgPairIds } from './recommendations';
 
 /**
  * ランタイムで ClosetData のスキーマ・型・参照整合性を厳密に検証する。
@@ -336,8 +337,15 @@ function validateBackupWifeNgPairs(raw: unknown): {
       };
     }
 
-    const shirtId = p.shirtId.trim();
-    const pantsId = p.pantsId.trim();
+    const rawShirtId = p.shirtId.trim();
+    const rawPantsId = p.pantsId.trim();
+    if (rawShirtId === rawPantsId) {
+      return {
+        valid: false,
+        error: `wifeNgPairs[${i}] の shirtId と pantsId が同一ID ("${rawShirtId}") です。`,
+      };
+    }
+    const { shirtId, pantsId } = getCanonicalNgPairIds(rawShirtId, rawPantsId);
     const key = `${shirtId}_${pantsId}`;
     const sanitized: WifeNgPair = {
       shirtId,

@@ -48,6 +48,8 @@ import {
   checkIsNgPair,
   calculateRecommendationsForShirt,
   calculateRecommendationsForOutfit,
+  getCanonicalNgPairIds,
+  WIFE_NG_REASON_DEFAULT,
 } from '../utils/recommendations';
 import { executeDuplicateMerge } from '../utils/duplicateMerge';
 import { applyRebuildDiffs } from '../utils/wardrobeRebuild';
@@ -966,27 +968,47 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [triggerBackgroundPush]);
 
   const registerWifeNg = useCallback(
-    (shirtId: string, pantsId: string, customReason = '奥様NG指定') => {
+    (shirtId: string, pantsId: string, customReason = WIFE_NG_REASON_DEFAULT) => {
+      if (!shirtId || !pantsId || shirtId === pantsId) return;
+      const currentItemMap = new Map<string, ClosetItem>();
+      stateRef.current.closetData.items.forEach((it) => currentItemMap.set(it.id, it));
+      const { shirtId: normShirtId, pantsId: normPantsId } = getCanonicalNgPairIds(
+        shirtId,
+        pantsId,
+        currentItemMap
+      );
+      const key = `${normShirtId}_${normPantsId}`;
+      const reverseKey = `${normPantsId}_${normShirtId}`;
+
       mutationSeqRef.current++;
-      const key = `${shirtId}_${pantsId}`;
-      const prevDeletedAt = stateRef.current.tombstones.deletedWifeNgMap?.[key] || 0;
+      const prevDeletedAt = Math.max(
+        stateRef.current.tombstones.deletedWifeNgMap?.[key] || 0,
+        stateRef.current.tombstones.deletedWifeNgMap?.[reverseKey] || 0
+      );
       const now = Math.max(Date.now(), prevDeletedAt + 1);
-      const exists = stateRef.current.wifeNgPairs.some((p) => p.shirtId === shirtId && p.pantsId === pantsId);
-      if (!exists) {
-        const updatedWifeNg: WifeNgPair[] = [
-          {
-            shirtId,
-            pantsId,
-            reason: customReason,
-            createdAt: new Date(now).toISOString(),
-          },
-          ...stateRef.current.wifeNgPairs,
-        ];
-        stateRef.current.wifeNgPairs = updatedWifeNg;
-        setWifeNgPairs(updatedWifeNg);
-      }
+      const normalizedReason = customReason.trim() || WIFE_NG_REASON_DEFAULT;
+      const newPair: WifeNgPair = {
+        shirtId: normShirtId,
+        pantsId: normPantsId,
+        reason: normalizedReason,
+        createdAt: new Date(now).toISOString(),
+      };
+      const filteredExisting = stateRef.current.wifeNgPairs.filter(
+        (p) =>
+          !(
+            (p.shirtId === normShirtId && p.pantsId === normPantsId) ||
+            (p.shirtId === normPantsId && p.pantsId === normShirtId)
+          )
+      );
+      const updatedWifeNg: WifeNgPair[] = [newPair, ...filteredExisting];
+      stateRef.current.wifeNgPairs = updatedWifeNg;
+      setWifeNgPairs(updatedWifeNg);
+
       const nextMap = { ...stateRef.current.tombstones.deletedWifeNgMap };
       delete nextMap[key];
+      if (reverseKey !== key) {
+        delete nextMap[reverseKey];
+      }
       const updatedTombstones: SyncTombstones = {
         ...stateRef.current.tombstones,
         deletedWifeNgMap: nextMap,
@@ -1000,19 +1022,47 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const removeWifeNg = useCallback(
     (shirtId: string, pantsId: string) => {
+      const currentItemMap = new Map<string, ClosetItem>();
+      stateRef.current.closetData.items.forEach((it) => currentItemMap.set(it.id, it));
+      const { shirtId: normShirtId, pantsId: normPantsId } = getCanonicalNgPairIds(
+        shirtId,
+        pantsId,
+        currentItemMap
+      );
+      const key = `${normShirtId}_${normPantsId}`;
+      const reverseKey = `${normPantsId}_${normShirtId}`;
+      const hasReverseStored = stateRef.current.wifeNgPairs.some(
+        (p) => p.shirtId === normPantsId && p.pantsId === normShirtId
+      );
+
       mutationSeqRef.current++;
-      const key = `${shirtId}_${pantsId}`;
       const now = Math.max(
         Date.now(),
         (stateRef.current.tombstones.deletedWifeNgMap?.[key] || 0) + 1,
-        (stateRef.current.tombstones.restoredWifeNgMap?.[key] || 0) + 1
+        (stateRef.current.tombstones.deletedWifeNgMap?.[reverseKey] || 0) + 1,
+        (stateRef.current.tombstones.restoredWifeNgMap?.[key] || 0) + 1,
+        (stateRef.current.tombstones.restoredWifeNgMap?.[reverseKey] || 0) + 1
       );
-      const updatedWifeNg = stateRef.current.wifeNgPairs.filter((p) => !(p.shirtId === shirtId && p.pantsId === pantsId));
+      const updatedWifeNg = stateRef.current.wifeNgPairs.filter(
+        (p) =>
+          !(
+            (p.shirtId === normShirtId && p.pantsId === normPantsId) ||
+            (p.shirtId === normPantsId && p.pantsId === normShirtId)
+          )
+      );
       const nextRestoredWifeNgMap = { ...(stateRef.current.tombstones.restoredWifeNgMap || {}) };
       delete nextRestoredWifeNgMap[key];
+      if (reverseKey !== key) {
+        delete nextRestoredWifeNgMap[reverseKey];
+      }
+      const nextDeletedWifeNgMap = {
+        ...stateRef.current.tombstones.deletedWifeNgMap,
+        [key]: now,
+        ...(hasReverseStored && reverseKey !== key ? { [reverseKey]: now } : {}),
+      };
       const updatedTombstones: SyncTombstones = {
         ...stateRef.current.tombstones,
-        deletedWifeNgMap: { ...stateRef.current.tombstones.deletedWifeNgMap, [key]: now },
+        deletedWifeNgMap: nextDeletedWifeNgMap,
         restoredWifeNgMap: nextRestoredWifeNgMap,
       };
       stateRef.current.wifeNgPairs = updatedWifeNg;
@@ -1128,6 +1178,14 @@ export const ClosetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
 
         if (restoredWifeNgPairs !== undefined) {
+          const itemMapForRestore = new Map<string, ClosetItem>();
+          finalData.items.forEach((it) => itemMapForRestore.set(it.id, it));
+          restoredWifeNgPairs = restoredWifeNgPairs.map((pair) => {
+            const canon = getCanonicalNgPairIds(pair.shirtId, pair.pantsId, itemMapForRestore);
+            return canon.shirtId === pair.shirtId && canon.pantsId === pair.pantsId
+              ? pair
+              : { ...pair, shirtId: canon.shirtId, pantsId: canon.pantsId };
+          });
           localStorage.setItem(STORAGE_KEYS.WIFE_NG, JSON.stringify(restoredWifeNgPairs));
           stateRef.current.wifeNgPairs = restoredWifeNgPairs;
           setWifeNgPairs(restoredWifeNgPairs);

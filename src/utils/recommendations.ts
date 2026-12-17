@@ -5,6 +5,7 @@ import type {
   ClosetItem,
   NgOuterwearCandidate,
   NgPantsCandidateResult,
+  NgTopCandidate,
   OuterwearPickerRecommendationsResult,
   RecommendationResult,
   RecommendedOuterwearForOutfitItem,
@@ -27,8 +28,76 @@ import type {
 } from '../types/closet';
 import { inferGarmentColor } from './garmentColors';
 
+export const WIFE_NG_REASON_DEFAULT = '奥様NG指定';
+export const SELF_NG_REASON_DEFAULT = '実績NG（自分で違和感）';
+
+export function isSelfExperienceNgReason(reason?: string): boolean {
+  return Boolean(reason && (reason.includes('実績NG') || reason.includes('自分で')));
+}
+
+function isPantsLikeId(id: string): boolean {
+  return /^P\d+/i.test(id.trim());
+}
+
 /**
- * 奥様NGペアをマージした ClosetData を生成する
+ * 奥様NG・実績NGペアの2IDを正規化する純粋関数。
+ * - shirt × pants は常に (shirt, pants) の順
+ * - 羽織り × トップス（シャツ同士）は常に自然昇順 (例: S2, S10) にしてキー割れ・LWW重複を防ぐ
+ */
+export function getCanonicalNgPairIds(
+  idA: string,
+  idB: string,
+  itemMap?: Map<string, ClosetItem>
+): { shirtId: string; pantsId: string } {
+  const cleanA = idA.trim();
+  const cleanB = idB.trim();
+  const catA = itemMap?.get(cleanA)?.category;
+  const catB = itemMap?.get(cleanB)?.category;
+
+  if (catA && catB) {
+    if (catA === 'shirt' && catB === 'pants') return { shirtId: cleanA, pantsId: cleanB };
+    if (catA === 'pants' && catB === 'shirt') return { shirtId: cleanB, pantsId: cleanA };
+    return cleanA.localeCompare(cleanB, undefined, { numeric: true }) <= 0
+      ? { shirtId: cleanA, pantsId: cleanB }
+      : { shirtId: cleanB, pantsId: cleanA };
+  }
+
+  const aIsPants = catA ? catA === 'pants' : isPantsLikeId(cleanA);
+  const bIsPants = catB ? catB === 'pants' : isPantsLikeId(cleanB);
+
+  if (!aIsPants && bIsPants) return { shirtId: cleanA, pantsId: cleanB };
+  if (aIsPants && !bIsPants) return { shirtId: cleanB, pantsId: cleanA };
+
+  return cleanA.localeCompare(cleanB, undefined, { numeric: true }) <= 0
+    ? { shirtId: cleanA, pantsId: cleanB }
+    : { shirtId: cleanB, pantsId: cleanA };
+}
+
+export function getWifeNgPairKey(
+  idA: string,
+  idB: string,
+  itemMap?: Map<string, ClosetItem>
+): string {
+  const { shirtId, pantsId } = getCanonicalNgPairIds(idA, idB, itemMap);
+  return `${shirtId}_${pantsId}`;
+}
+
+export function isSameCategoryShirtNgPair(
+  pair: WifeNgPair,
+  itemMap: Map<string, ClosetItem>
+): boolean {
+  const itemA = itemMap.get(pair.shirtId);
+  const itemB = itemMap.get(pair.pantsId);
+  if (itemA && itemB) {
+    return itemA.category === 'shirt' && itemB.category === 'shirt';
+  }
+  return !isPantsLikeId(pair.shirtId) && !isPantsLikeId(pair.pantsId);
+}
+
+/**
+ * 奥様NGペアをマージした ClosetData を生成する。
+ * スキーマ整合性（シャツの ngIds はパンツIDのみ等）を保つため、シャツ×パンツの組のみ items[].ngIds へ反映し、
+ * 羽織り×トップス（シャツ同士）は wifeNgPairs 直接参照のみで扱う。
  */
 export function mergeClosetDataWithWifeNg(
   closetData: ClosetData,
@@ -36,15 +105,25 @@ export function mergeClosetDataWithWifeNg(
 ): ClosetData {
   if (wifeNgPairs.length === 0) return closetData;
 
+  const itemCategoryMap = new Map<string, Category>();
+  closetData.items.forEach((it) => itemCategoryMap.set(it.id, it.category));
+
+  const crossCategoryNgPairs = wifeNgPairs.filter((pair) => {
+    const catA = itemCategoryMap.get(pair.shirtId);
+    const catB = itemCategoryMap.get(pair.pantsId);
+    return (catA === 'shirt' && catB === 'pants') || (catA === 'pants' && catB === 'shirt');
+  });
+  if (crossCategoryNgPairs.length === 0) return closetData;
+
   return {
     items: closetData.items.map((item) => {
-      const relatedNgs = wifeNgPairs.filter((pair) =>
-        item.category === 'shirt' ? pair.shirtId === item.id : pair.pantsId === item.id
+      const relatedNgs = crossCategoryNgPairs.filter(
+        (pair) => pair.shirtId === item.id || pair.pantsId === item.id
       );
       if (relatedNgs.length === 0) return item;
 
       const additionalIds = relatedNgs.map((pair) =>
-        item.category === 'shirt' ? pair.pantsId : pair.shirtId
+        pair.shirtId === item.id ? pair.pantsId : pair.shirtId
       );
       const additionalSet = new Set(additionalIds);
       const mergedNgIds = Array.from(new Set([...item.ngIds, ...additionalIds]));
@@ -73,7 +152,7 @@ export function mergeClosetDataWithWifeNg(
 }
 
 /**
- * シャツとパンツのペアがNGかどうかを判定する
+ * ペアがNGかどうかを判定する（シャツ×パンツ、および正規化されたシャツ同士の両方向を参照）
  */
 export function checkIsNgPair(
   shirtId: string,
@@ -82,10 +161,12 @@ export function checkIsNgPair(
   wifeNgPairs: WifeNgPair[]
 ): { isNg: boolean; reason: string; isWifeNg: boolean } {
   const wifeNg = wifeNgPairs.find(
-    (p) => p.shirtId === shirtId && p.pantsId === pantsId
+    (p) =>
+      (p.shirtId === shirtId && p.pantsId === pantsId) ||
+      (p.shirtId === pantsId && p.pantsId === shirtId)
   );
   if (wifeNg) {
-    return { isNg: true, reason: wifeNg.reason || '奥様NG指定', isWifeNg: true };
+    return { isNg: true, reason: wifeNg.reason || WIFE_NG_REASON_DEFAULT, isWifeNg: true };
   }
 
   const shirt = itemMap.get(shirtId);
@@ -1035,7 +1116,8 @@ export function selectRecommendedTopsForOuterwear(
   );
 
   const evaluateTop = (top: ClosetItem) => {
-    const isOuterTopNg = checkIsShirtPairNg(outerwear.id, top.id, itemMap, wifeNgPairs).isNg;
+    const outerTopNg = checkIsShirtPairNg(outerwear.id, top.id, itemMap, wifeNgPairs);
+    const isOuterTopNg = outerTopNg.isNg;
     let commonValidPantsCount = 0;
     let commonRecCount = 0;
     let eitherRecCount = 0;
@@ -1084,6 +1166,8 @@ export function selectRecommendedTopsForOuterwear(
         priorityScore,
       } satisfies RecommendedShirtScoredItem,
       isOuterTopNg,
+      outerTopNgReason: outerTopNg.reason,
+      outerTopIsWifeNg: outerTopNg.isWifeNg,
       hasCommonValidPants: commonValidPantsCount > 0,
       hasCommonRec: commonRecCount > 0,
     };
@@ -1105,6 +1189,16 @@ export function selectRecommendedTopsForOuterwear(
     }
     return a.scored.shirt.id.localeCompare(b.scored.shirt.id, undefined, { numeric: true });
   };
+
+  const allEvaluated = sceneSingleTops.map(evaluateTop);
+  const ngTops: NgTopCandidate[] = allEvaluated
+    .filter((e) => e.isOuterTopNg)
+    .map((e) => ({
+      top: e.scored.shirt,
+      reason: e.outerTopNgReason,
+      isWifeNg: e.outerTopIsWifeNg,
+    }))
+    .sort((a, b) => a.top.id.localeCompare(b.top.id, undefined, { numeric: true }));
 
   const matchingEvaluated = sceneSingleTops
     .filter((s) => isShirtMatchingSleeveCategory(s, sleeveCategory))
@@ -1149,6 +1243,7 @@ export function selectRecommendedTopsForOuterwear(
     recommendedTops,
     matchingTops,
     hiddenTops,
+    ngTops,
     scoredCandidates,
     nextSelectedTopId,
   };
@@ -1206,6 +1301,8 @@ export function recommendOuterwearsForOutfit(params: {
         outerwear: outer,
         reason,
         isWifeNg: pantsNg.isWifeNg || shirtNg.isWifeNg,
+        pantsIsWifeNg: pantsNg.isWifeNg,
+        shirtIsWifeNg: shirtNg.isWifeNg,
       });
       continue;
     }

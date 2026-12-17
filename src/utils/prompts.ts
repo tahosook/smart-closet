@@ -10,7 +10,12 @@ import {
   formatGarmentMeasurements,
 } from './garmentColors';
 import { getNextSequentialId } from './garmentRegistration';
-import { checkIsNgPair, getTodayDateString } from './recommendations';
+import {
+  checkIsNgPair,
+  getTodayDateString,
+  isSameCategoryShirtNgPair,
+  WIFE_NG_REASON_DEFAULT,
+} from './recommendations';
 import { computeWearCountMap } from './wardrobeStats';
 
 // ============================================================================
@@ -705,13 +710,26 @@ export function buildShoppingConsultationPrompt(
   const activeWifeNgPairs = wifeNgPairs.filter(
     (ng) => activeShirtIdSet.has(ng.shirtId) && activePantsIdSet.has(ng.pantsId)
   );
+  const activeLayeringNgPairs = wifeNgPairs.filter(
+    (ng) =>
+      activeShirtIdSet.has(ng.shirtId) &&
+      activeShirtIdSet.has(ng.pantsId) &&
+      ng.shirtId !== ng.pantsId
+  );
 
   const wifeNgList =
     activeWifeNgPairs.length > 0
       ? activeWifeNgPairs
-          .map((ng) => `- ${ng.shirtId} × ${ng.pantsId}: ${ng.reason || '奥様NG指定'}`)
+          .map((ng) => `- ${ng.shirtId} × ${ng.pantsId}: ${ng.reason || WIFE_NG_REASON_DEFAULT}`)
           .join('\n')
       : 'なし';
+  const layeringNgSection =
+    activeLayeringNgPairs.length > 0
+      ? `\n\n### 登録済みの重ね着実績NG（羽織り×トップス：全${activeLayeringNgPairs.length}件）\n` +
+        activeLayeringNgPairs
+          .map((ng) => `- ${ng.shirtId} × ${ng.pantsId}: ${ng.reason || WIFE_NG_REASON_DEFAULT}`)
+          .join('\n')
+      : '';
 
   const userMemoSection = userMemo.trim()
     ? userMemo.trim()
@@ -755,7 +773,7 @@ ${activePantsList}
 
 ### 【注意喚起】登録済みの奥様NGペア（全${activeWifeNgPairs.length}件）
 ※過去に奥様から実際にダメ出しされた組み合わせです。通常の提案ではこのペアを推薦しないでください（ただし、それぞれの服自体の着用や別アイテムとの組み合わせを禁止するものではありません）。
-${wifeNgList}
+${wifeNgList}${layeringNgSection}
 
 ${buildStylingPrinciplesSection('consultation')}
 
@@ -787,6 +805,42 @@ ${buildStylingPrinciplesSection('consultation')}
 // 4. クイック見直しプロンプト / 5. フル見直しプロンプト
 // ============================================================================
 
+function buildRebuildWifeNgSection(items: ClosetItem[], wifeNgPairs: WifeNgPair[]): string {
+  if (wifeNgPairs.length === 0) return '';
+  const itemMap = new Map<string, ClosetItem>();
+  items.forEach((it) => itemMap.set(it.id, it));
+
+  const crossCategoryNgs = wifeNgPairs.filter((ng) => {
+    const a = itemMap.get(ng.shirtId);
+    const b = itemMap.get(ng.pantsId);
+    if (!a || !b) return !isSameCategoryShirtNgPair(ng, itemMap);
+    return a.category !== b.category;
+  });
+
+  const layeringNgs = wifeNgPairs.filter((ng) => isSameCategoryShirtNgPair(ng, itemMap));
+
+  let section = '';
+  if (crossCategoryNgs.length > 0) {
+    section +=
+      `### 【注意喚起】登録済みの奥様NGペア（シャツ×パンツ：全${crossCategoryNgs.length}件／実績NG含む）\n` +
+      `※実際にダメ出し・不適合となった組み合わせです。絶対におすすめに含めず、NGとして扱ってください。\n` +
+      crossCategoryNgs
+        .map((ng) => `- ${ng.shirtId} × ${ng.pantsId}: ${ng.reason || WIFE_NG_REASON_DEFAULT}`)
+        .join('\n') +
+      '\n\n';
+  }
+  if (layeringNgs.length > 0) {
+    section +=
+      `### 【参考・保護対象】登録済みの重ね着実績NG（羽織り×トップス：全${layeringNgs.length}件）\n` +
+      `※アプリ側で別途保護される重ね着NGです。出力JSONの ngIds には相手カテゴリ（パンツ）のIDのみを出力し、シャツID同士を ngIds に含めないでください。\n` +
+      layeringNgs
+        .map((ng) => `- ${ng.shirtId} × ${ng.pantsId}: ${ng.reason || WIFE_NG_REASON_DEFAULT}`)
+        .join('\n') +
+      '\n\n';
+  }
+  return section;
+}
+
 export interface QuickRebuildPromptInput {
   items: ClosetItem[];
   wifeNgPairs?: WifeNgPair[];
@@ -815,12 +869,7 @@ export function buildQuickRebuildPrompt(params: QuickRebuildPromptInput): string
     )
     .join('\n');
 
-  const wifeNgSection =
-    wifeNgPairs.length > 0
-      ? `### 【注意喚起】登録済みの奥様NGペア（全${wifeNgPairs.length}件）\n※奥様から実際にダメ出しされた組み合わせです。絶対におすすめに含めず、NGとして扱ってください。\n` +
-        wifeNgPairs.map((ng) => `- ${ng.shirtId} × ${ng.pantsId}: ${ng.reason || '奥様NG指定'}`).join('\n') +
-        '\n\n'
-      : '';
+  const wifeNgSection = buildRebuildWifeNgSection(items, wifeNgPairs);
 
   return `${STYLIST_PERSONA_HEADER}
 登録済みの服の属性情報をもとに、写真を使わずテキスト情報から【組み合わせ相性】およびシャツの【羽織り分類】のみを再判定してください。
@@ -901,12 +950,7 @@ export function buildWardrobeRebuildPrompt(params: RebuildPromptInput): string {
     })
     .join('\n');
 
-  const wifeNgSection =
-    wifeNgPairs.length > 0
-      ? `### 【注意喚起】登録済みの奥様NGペア（全${wifeNgPairs.length}件）\n※奥様から実際にダメ出しされた組み合わせです。絶対におすすめに含めず、NGとして扱ってください。\n` +
-        wifeNgPairs.map((ng) => `- ${ng.shirtId} × ${ng.pantsId}: ${ng.reason || '奥様NG指定'}`).join('\n') +
-        '\n\n'
-      : '';
+  const wifeNgSection = buildRebuildWifeNgSection(items, wifeNgPairs);
 
   return `${STYLIST_PERSONA_HEADER}
 添付された ${contactSheetsCount} 枚のコンタクトシート（全${items.length}着の写真一覧、各服にIDバッジ明記）および以下の現行ワードローブ一覧を正本として、全着の属性（名前、色、実寸目安、季節・袖丈、ドレス度・快適度、メモ、羽織り分類、相性・NG）を骨格・カラー・TPOの観点から再分析し、最新のJSONデータとして丸ごと見直し（フル見直し）してください。

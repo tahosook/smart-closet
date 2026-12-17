@@ -10,6 +10,7 @@ import type {
   WearRecord,
   WifeNgPair,
 } from '../types/closet';
+import { getCanonicalNgPairIds } from './recommendations';
 
 /**
  * 64-bit 16進数文字列 (16文字) のハミング距離（異なるビット数）を計算する純粋関数
@@ -318,7 +319,13 @@ export function executeDuplicateMerge(params: {
     };
   });
 
-  // 2. wifeNgPairs のID差し替えと重複除去
+  // 2. wifeNgPairs のID差し替えと重複除去（自己ペア除去・正規化）
+  const itemMapAfterMerge = new Map<string, ClosetItem>();
+  closetData.items.forEach((it) => {
+    if (!removedSet.has(it.id)) {
+      itemMapAfterMerge.set(it.id, it);
+    }
+  });
   const newDeletedWifeNgMap: Record<string, number> = {
     ...(currentTombstones?.deletedWifeNgMap || {}),
   };
@@ -328,12 +335,23 @@ export function executeDuplicateMerge(params: {
   for (const pair of wifeNgPairs) {
     const shirtNeedsReplace = replacementMap.has(pair.shirtId);
     const pantsNeedsReplace = replacementMap.has(pair.pantsId);
-    const newShirtId = replacementMap.get(pair.shirtId) || pair.shirtId;
-    const newPantsId = replacementMap.get(pair.pantsId) || pair.pantsId;
+    const mappedShirtId = replacementMap.get(pair.shirtId) || pair.shirtId;
+    const mappedPantsId = replacementMap.get(pair.pantsId) || pair.pantsId;
+    const oldKey = `${pair.shirtId}_${pair.pantsId}`;
+
+    if (mappedShirtId === mappedPantsId) {
+      newDeletedWifeNgMap[oldKey] = Date.now();
+      continue;
+    }
+
+    const { shirtId: newShirtId, pantsId: newPantsId } = getCanonicalNgPairIds(
+      mappedShirtId,
+      mappedPantsId,
+      itemMapAfterMerge
+    );
     const key = `${newShirtId}_${newPantsId}`;
 
-    if (shirtNeedsReplace || pantsNeedsReplace) {
-      const oldKey = `${pair.shirtId}_${pair.pantsId}`;
+    if (shirtNeedsReplace || pantsNeedsReplace || oldKey !== key) {
       newDeletedWifeNgMap[oldKey] = Date.now();
     }
 

@@ -33,6 +33,11 @@ import { OuterwearPickerModal } from './OuterwearPickerModal';
 import { GarmentSelectCard } from './GarmentSelectCard';
 import { TodayPantsPanel } from './TodayPantsPanel';
 import { OutfitDetailModal } from './OutfitDetailModal';
+import {
+  NgReasonChoice,
+  NgReasonSelector,
+  resolveNgReasonText,
+} from './NgReasonSelector';
 
 export const TodayView: React.FC = () => {
   const {
@@ -67,11 +72,12 @@ export const TodayView: React.FC = () => {
   const [showOtherPants, setShowOtherPants] = useState(false);
   const [showNgAccordion, setShowNgAccordion] = useState(false);
   const [isOuterwearPickerOpen, setIsOuterwearPickerOpen] = useState(false);
-  const [wifeNgTargetPrompt, setWifeNgTargetPrompt] = useState<{
+  const [ngRegisterPrompt, setNgRegisterPrompt] = useState<{
     top: ClosetItem;
-    outerwear: ClosetItem;
+    outerwear?: ClosetItem;
     pants: ClosetItem;
   } | null>(null);
+  const [ngReasonChoice, setNgReasonChoice] = useState<NgReasonChoice>(null);
   const [toastState, setToastState] = useState<{
     message: string;
     showOuterwearShortcut?: boolean;
@@ -167,15 +173,16 @@ export const TodayView: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!wifeNgTargetPrompt) return;
+    if (!ngRegisterPrompt) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setWifeNgTargetPrompt(null);
+        setNgRegisterPrompt(null);
+        setNgReasonChoice(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [wifeNgTargetPrompt]);
+  }, [ngRegisterPrompt]);
 
   // 天気・シーン・着用履歴に基づくトップス候補と羽織り主役ルートの算出
   const todayTopSelection = useMemo(
@@ -638,29 +645,37 @@ export const TodayView: React.FC = () => {
   const zoomPairNgStatus = useMemo(() => {
     if (!zoomItemPair) return null;
     const shirtNg = isNgPair(zoomItemPair.shirt.id, zoomItemPair.pants.id);
-    const outerNg =
+    const hasDistinctOuterwear = Boolean(
       zoomOuterwear && zoomOuterwear.id !== zoomItemPair.shirt.id
-        ? isNgPair(zoomOuterwear.id, zoomItemPair.pants.id)
-        : { isNg: false, reason: '', isWifeNg: false };
+    );
+    const outerNg = hasDistinctOuterwear
+      ? isNgPair(zoomOuterwear!.id, zoomItemPair.pants.id)
+      : { isNg: false, reason: '', isWifeNg: false };
+    const outerTopNg = hasDistinctOuterwear
+      ? isNgPair(zoomOuterwear!.id, zoomItemPair.shirt.id)
+      : { isNg: false, reason: '', isWifeNg: false };
 
-    if (!shirtNg.isNg && !outerNg.isNg) {
+    if (!shirtNg.isNg && !outerNg.isNg && !outerTopNg.isNg) {
       return shirtNg;
     }
-    let reason = shirtNg.reason;
-    if (shirtNg.isNg && outerNg.isNg) {
-      reason =
-        shirtNg.reason === outerNg.reason
-          ? shirtNg.reason
-          : `トップス: ${shirtNg.reason} / 羽織り: ${outerNg.reason}`;
-    } else if (outerNg.isNg && zoomOuterwear) {
-      reason = `羽織り（${zoomOuterwear.name}）: ${outerNg.reason}`;
-    }
+
+    const parts: string[] = [];
+    if (shirtNg.isNg) parts.push(`トップス×パンツ: ${shirtNg.reason}`);
+    if (outerNg.isNg) parts.push(`羽織り×パンツ: ${outerNg.reason}`);
+    if (outerTopNg.isNg) parts.push(`羽織り×トップス: ${outerTopNg.reason}`);
+
+    const reason = parts.length === 1 && shirtNg.isNg ? shirtNg.reason : parts.join(' / ');
     return {
       isNg: true,
-      isWifeNg: shirtNg.isWifeNg || outerNg.isWifeNg,
+      isWifeNg: shirtNg.isWifeNg || outerNg.isWifeNg || outerTopNg.isWifeNg,
       reason,
     };
   }, [zoomItemPair, zoomOuterwear, isNgPair]);
+
+  const closeNgRegisterPrompt = () => {
+    setNgRegisterPrompt(null);
+    setNgReasonChoice(null);
+  };
 
   const handleRegisterWifeNg = (pantsItem: ClosetItem) => {
     if (
@@ -668,7 +683,8 @@ export const TodayView: React.FC = () => {
       selectedStartingOuterwear &&
       selectedTopForOuterwear
     ) {
-      setWifeNgTargetPrompt({
+      setNgReasonChoice(null);
+      setNgRegisterPrompt({
         top: selectedTopForOuterwear,
         outerwear: selectedStartingOuterwear,
         pants: pantsItem,
@@ -676,40 +692,61 @@ export const TodayView: React.FC = () => {
       return;
     }
     if (!selectedShirt) return;
-    registerWifeNg(selectedShirt.id, pantsItem.id);
-    showToast(`🚨「${selectedShirt.name} × ${pantsItem.name}」を奥様NGに登録しました`);
+    const contextOuterwear =
+      todayRecord?.shirtId === selectedShirt.id &&
+      todayRecord?.pantsId === pantsItem.id &&
+      todayOuterwear &&
+      todayOuterwear.id !== selectedShirt.id
+        ? todayOuterwear
+        : undefined;
+    setNgReasonChoice(null);
+    setNgRegisterPrompt({
+      top: selectedShirt,
+      outerwear: contextOuterwear,
+      pants: pantsItem,
+    });
   };
 
-  const handleConfirmWifeNgTarget = (target: 'top' | 'outerwear' | 'both') => {
-    if (!wifeNgTargetPrompt) return;
-    const { top, outerwear, pants: pantsItem } = wifeNgTargetPrompt;
-    if (target === 'top') {
-      registerWifeNg(top.id, pantsItem.id);
-      showToast(`🚨「${top.name} × ${pantsItem.name}」を奥様NGに登録しました`);
-    } else if (target === 'outerwear') {
-      registerWifeNg(outerwear.id, pantsItem.id);
-      showToast(`🚨「${outerwear.name} × ${pantsItem.name}」を奥様NGに登録しました`);
-    } else {
-      registerWifeNg(top.id, pantsItem.id);
-      registerWifeNg(outerwear.id, pantsItem.id);
-      showToast(
-        `🚨「${top.name} × ${pantsItem.name}」および「${outerwear.name} × ${pantsItem.name}」を奥様NGに登録しました`
-      );
+  const handleConfirmNgRegister = (
+    target: 'top_pants' | 'outerwear_pants' | 'outerwear_top'
+  ) => {
+    if (!ngRegisterPrompt) return;
+    const { top, outerwear, pants: pantsItem } = ngRegisterPrompt;
+    const reason = resolveNgReasonText(ngReasonChoice);
+    const isSelf = ngReasonChoice === 'self';
+    const badge = isSelf ? '⚠️' : '🚨';
+    const label = isSelf ? '実績NG' : '奥様NG';
+
+    if (target === 'top_pants') {
+      registerWifeNg(top.id, pantsItem.id, reason);
+      showToast(`${badge}「${top.name} × ${pantsItem.name}」を${label}に登録しました`);
+    } else if (target === 'outerwear_pants' && outerwear) {
+      registerWifeNg(outerwear.id, pantsItem.id, reason);
+      showToast(`${badge}「${outerwear.name} × ${pantsItem.name}」を${label}に登録しました`);
+    } else if (target === 'outerwear_top' && outerwear) {
+      registerWifeNg(outerwear.id, top.id, reason);
+      showToast(`${badge}「${outerwear.name} × ${top.name}」を${label}に登録しました`);
     }
-    setWifeNgTargetPrompt(null);
+    closeNgRegisterPrompt();
   };
 
   const handleRemoveWifeNg = (pantsItem: ClosetItem) => {
     const targetTop = activePanelShirt || selectedShirt;
     if (!targetTop) return;
     removeWifeNg(targetTop.id, pantsItem.id);
-    showToast(`「${targetTop.name} × ${pantsItem.name}」の奥様NGを解除しました`);
+    showToast(`「${targetTop.name} × ${pantsItem.name}」の実績NGを解除しました`);
   };
 
   const handleRemoveOuterwearWifeNg = (pantsItem: ClosetItem) => {
     if (!selectedStartingOuterwear) return;
     removeWifeNg(selectedStartingOuterwear.id, pantsItem.id);
-    showToast(`「${selectedStartingOuterwear.name} × ${pantsItem.name}」の奥様NGを解除しました`);
+    showToast(`「${selectedStartingOuterwear.name} × ${pantsItem.name}」の実績NGを解除しました`);
+  };
+
+  const handleRemoveOuterTopWifeNg = (top: ClosetItem) => {
+    if (!selectedStartingOuterwear) return;
+    removeWifeNg(selectedStartingOuterwear.id, top.id);
+    showToast(`「${selectedStartingOuterwear.name} × ${top.name}」の実績NGを解除しました`);
   };
 
   if (shirts.length === 0) {
@@ -1230,11 +1267,13 @@ export const TodayView: React.FC = () => {
                   recommendedTops: topsForOuterwearSelection.recommendedTops,
                   matchingTops: topsForOuterwearSelection.matchingTops,
                   hiddenTops: topsForOuterwearSelection.hiddenTops,
+                  ngTops: topsForOuterwearSelection.ngTops,
                   showAllTops: showAllTopsForOuterwear,
                   onToggleShowAllTops: () => setShowAllTopsForOuterwear((prev) => !prev),
                   showHiddenTops: showHiddenTopsForOuterwear,
                   onToggleShowHiddenTops: () => setShowHiddenTopsForOuterwear((prev) => !prev),
                   onSelectTop: (topId) => setSelectedTopForOuterwearId(topId),
+                  onRemoveOuterTopWifeNg: handleRemoveOuterTopWifeNg,
                   onZoomTop: (items, currentItemId) =>
                     setFullscreenViewer({ items, currentItemId }),
                 }
@@ -1305,16 +1344,20 @@ export const TodayView: React.FC = () => {
           recommendations={outerwearPickerRecommendations}
           selectedOuterwearId={todayRecord.outerwearId}
           onSelectOuterwear={handleSelectPickerOuterwear}
+          onRemoveNgPair={(idA, idB) => {
+            removeWifeNg(idA, idB);
+            showToast('実績NGを解除しました');
+          }}
         />
       )}
 
-      {/* Outerwear-First Mode: Wife NG Target Selection Modal */}
-      {wifeNgTargetPrompt && (
+      {/* Unified NG Target & Optional Reason Modal */}
+      {ngRegisterPrompt && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-labelledby="wife-ng-target-title"
-          onClick={() => setWifeNgTargetPrompt(null)}
+          aria-labelledby="ng-register-title"
+          onClick={closeNgRegisterPrompt}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm sm:p-4 animate-fade-in"
         >
           <div
@@ -1323,16 +1366,18 @@ export const TodayView: React.FC = () => {
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 id="wife-ng-target-title" className="text-sm font-bold text-white">
-                  🚨 奥様NGの対象を選択
+                <h3 id="ng-register-title" className="text-sm font-bold text-white">
+                  {ngRegisterPrompt.outerwear ? '🚨 NGの対象を選択' : '🚨 NG登録（候補から除外）'}
                 </h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  「{wifeNgTargetPrompt.pants.name}」と NG にする組み合わせを選んでください。
+                  {ngRegisterPrompt.outerwear
+                    ? 'NGにする組み合わせを選んでください。'
+                    : 'この組み合わせを今後のおすすめ候補から除外します。'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setWifeNgTargetPrompt(null)}
+                onClick={closeNgRegisterPrompt}
                 className="min-w-[44px] min-h-[44px] -mt-1 -mr-1 flex items-center justify-center rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
                 aria-label="閉じる"
               >
@@ -1340,41 +1385,70 @@ export const TodayView: React.FC = () => {
               </button>
             </div>
 
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => handleConfirmWifeNgTarget('top')}
-                className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-700/60 text-left transition-colors"
-              >
-                <div className="text-xs font-bold text-blue-300">👔 トップス × パンツ</div>
-                <div className="text-xs text-slate-200 mt-0.5 truncate">
-                  {wifeNgTargetPrompt.top.name} × {wifeNgTargetPrompt.pants.name}
-                </div>
-              </button>
+            <NgReasonSelector value={ngReasonChoice} onChange={setNgReasonChoice} />
 
-              <button
-                type="button"
-                onClick={() => handleConfirmWifeNgTarget('outerwear')}
-                className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-700/60 text-left transition-colors"
-              >
-                <div className="text-xs font-bold text-amber-300">🧥 羽織り × パンツ</div>
-                <div className="text-xs text-slate-200 mt-0.5 truncate">
-                  {wifeNgTargetPrompt.outerwear.name} × {wifeNgTargetPrompt.pants.name}
-                </div>
-              </button>
+            {ngRegisterPrompt.outerwear ? (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => handleConfirmNgRegister('top_pants')}
+                  className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-700/60 text-left transition-colors"
+                >
+                  <div className="text-xs font-bold text-blue-300">👔 トップス × パンツ</div>
+                  <div className="text-xs text-slate-200 mt-0.5 truncate">
+                    {ngRegisterPrompt.top.name} × {ngRegisterPrompt.pants.name}
+                  </div>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => handleConfirmWifeNgTarget('both')}
-                className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-rose-950/50 hover:bg-rose-900/70 border border-rose-800/60 text-xs font-bold text-rose-200 text-center transition-colors"
-              >
-                両方とも奥様NGに登録
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => handleConfirmNgRegister('outerwear_pants')}
+                  className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-700/60 text-left transition-colors"
+                >
+                  <div className="text-xs font-bold text-amber-300">🧥 羽織り × パンツ</div>
+                  <div className="text-xs text-slate-200 mt-0.5 truncate">
+                    {ngRegisterPrompt.outerwear.name} × {ngRegisterPrompt.pants.name}
+                  </div>
+                </button>
+
+                {ngRegisterPrompt.outerwear.id !== ngRegisterPrompt.top.id && (
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmNgRegister('outerwear_top')}
+                    className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-700/60 text-left transition-colors"
+                  >
+                    <div className="text-xs font-bold text-emerald-300">
+                      🧥×👔 羽織り × トップス（1枚もの）
+                    </div>
+                    <div className="text-xs text-slate-200 mt-0.5 truncate">
+                      {ngRegisterPrompt.outerwear.name} × {ngRegisterPrompt.top.name}
+                    </div>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="p-3 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-slate-200">
+                  <div className="text-[11px] font-bold text-blue-300 mb-0.5">
+                    👔 トップス × パンツ
+                  </div>
+                  <div className="truncate">
+                    {ngRegisterPrompt.top.name} × {ngRegisterPrompt.pants.name}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleConfirmNgRegister('top_pants')}
+                  className="w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-900/40 transition-colors"
+                >
+                  NGに登録する（候補から除外）
+                </button>
+              </div>
+            )}
 
             <button
               type="button"
-              onClick={() => setWifeNgTargetPrompt(null)}
+              onClick={closeNgRegisterPrompt}
               className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-800/60 hover:bg-slate-800 text-xs font-semibold text-slate-300 border border-slate-700/60 transition-colors"
             >
               キャンセル
