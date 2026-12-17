@@ -167,7 +167,7 @@ Pixel 9a と Mac mini の間で着用履歴・奥様NGを完全自動同期し�
 
 ## 4. Cloudflare Pages 本番運用 & 自動ブートストラップ
 
-Smart Closet は **Cloudflare Pages**（`https://smart-closet-djw.pages.dev`）へ移行し、**Cloudflare Access（Google ログイン認証・セッション期間1か月）** の背後で安全に稼働しています（旧 GitHub Pages は公開停止・Unpublish 済み）。
+Smart Closet は **Cloudflare Pages**（`https://smart-closet-djw.pages.dev`）へ移行し、**Cloudflare Access（Google ログイン認証・セッション期間1か月）** の背後で安全に稼働しています。なお、GitHub Pages（`https://tahosook.github.io/smart-closet/`）は PWA 本体の公開を廃止した上で、Google OAuth 同意画面向けの公開案内ページ（ホームページ・プライバシーポリシー：`site/`）専用として運用しています。
 
 ### 自動ブートストラップの仕組み
 Cloudflare Access で認証されたユーザーに対して、同一オリジンの Pages Function（`/api/bootstrap-config`）が以下の安全策のもとで同期設定を自動配布します：

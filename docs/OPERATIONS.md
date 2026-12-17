@@ -100,11 +100,14 @@ flowchart TD
   - 承認済みのリダイレクト URI: `https://smart-closet-djw-pages.cloudflareaccess.com/cdn-cgi/access/callback`
 - **OAuth 同意画面ステータス:** **「本番公開 (In Production)」**（Testing 時の7日リフレッシュトークン失効を回避するため移行済み）
   - ユーザー制限の正本: Cloudflare Zero Trust Access ポリシー（`Allow tahosook only`）および Pages Production Secret `ALLOWED_EMAILS`（`tahosook@gmail.com`）で許可アカウントのみに限定（Testing 時代のテストユーザー限定運用は廃止）
+  - アプリケーション ホームページ: `https://tahosook.github.io/smart-closet/`
+  - プライバシー ポリシー リンク: `https://tahosook.github.io/smart-closet/privacy.html`
+  - 承認済みドメイン: `tahosook.github.io`（※ `github.io` は Public Suffix List のため `tahosook.github.io` を登録。Cloudflare Access の Redirect URI 用に `cloudflareaccess.com` 等も維持）
 
-### 3.4 旧 GitHub Pages の廃止実績
-- デプロイワークフロー（`.github/workflows/deploy.yml`）を無効化し削除。
-- GitHub リポジトリの Settings > Pages にて公開停止（Unpublish）実行済み。
-- 旧 URL（`https://tahosook.github.io/smart-closet/`）が `404 Not Found` であることを確認済み。
+### 3.4 GitHub Pages（OAuth 同意画面用の公開案内ページ専用）
+- **PWA 本体の GitHub Pages 公開は廃止維持:** 旧デプロイワークフロー（`.github/workflows/deploy.yml`）による PWA 本体の GitHub Pages 配信は廃止済みであり、PWA 本体は引き続き Cloudflare Pages（`https://smart-closet-djw.pages.dev`）＋ Cloudflare Access でのみ提供する。
+- **公開案内ページとしての運用:** Google OAuth 同意画面が要求する公開ホームページおよびプライバシーポリシーを提供するため、`site/`（`site/index.html`, `site/privacy.html`, `site/icon.svg`）を `.github/workflows/deploy-pages.yml` 経由で GitHub Pages（`https://tahosook.github.io/smart-closet/`）にデプロイする。
+- **公開範囲の原則:** `site/` にはアプリ概要とプライバシーポリシーのみを配置し、PWA 本体・服マスタデータ・個人データ・シークレットは一切含めない。
 
 ### 3.5 インフラ設定の定期再検証ルール
 2026-10-25 の初期構築設定が時間経過や仕様変更でドリフト・失効することを防ぐため、以下のタイミングで設定状態と動作を再検証します。

@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta
+      name="description"
+      content="Smart Closet のプライバシーポリシー（Privacy Policy）です。Google OAuth 認証、端末内ストレージ、Google Workspace 連携、外部 API におけるデータの取り扱いを説明します。"
+    />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <title>プライバシーポリシー (Privacy Policy) | Smart Closet</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --surface: rgba(30, 41, 59, 0.78);
+        --border: #334155;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN",
+          "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.75;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: var(--accent);
+      }
+
+      .container {
+        max-width: 820px;
+        margin: 0 auto;
+        padding: 24px 20px 56px;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        color: var(--text);
+        min-height: 44px;
+      }
+
+      .brand img {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+      }
+
+      .brand-title {
+        font-weight: 700;
+        font-size: 1.1rem;
+      }
+
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .nav-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 14px;
+        border-radius: 10px;
+        text-decoration: none;
+        color: var(--text);
+        font-size: 0.9rem;
+        font-weight: 500;
+        border: 1px solid transparent;
+      }
+
+      .nav-link:hover,
+      .nav-link:focus-visible {
+        background: #1e293b;
+        border-color: var(--border);
+      }
+
+      article {
+        margin-top: 28px;
+        padding: 28px 24px;
+        border-radius: 16px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+      }
+
+      .updated {
+        font-size: 0.85rem;
+        color: var(--muted);
+        margin: 0 0 8px;
+      }
+
+      h1 {
+        margin: 0 0 16px;
+        font-size: clamp(1.5rem, 3vw, 2rem);
+        line-height: 1.3;
+      }
+
+      h2 {
+        margin: 28px 0 10px;
+        font-size: 1.125rem;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      p,
+      li {
+        color: #cbd5e1;
+        font-size: 0.95rem;
+      }
+
+      ul {
+        padding-left: 20px;
+        margin: 8px 0 0;
+      }
+
+      li + li {
+        margin-top: 6px;
+      }
+
+      footer {
+        margin-top: 36px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+
+      .footer-links a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <a class="brand" href="./">
+          <img src="./icon.svg" alt="Smart Closet アイコン" />
+          <span class="brand-title">Smart Closet</span>
+        </a>
+        <nav aria-label="サイトナビゲーション">
+          <a class="nav-link" href="./">ホーム</a>
+          <a class="nav-link" href="./privacy.html">プライバシーポリシー</a>
+          <a class="nav-link" href="https://github.com/tahosook/smart-closet" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </nav>
+      </header>
+
+      <main>
+        <article>
+          <p class="updated">制定日 / 最終更新日: 2026年12月18日 (Last Updated: December 18, 2026)</p>
+          <h1>プライバシーポリシー (Privacy Policy)</h1>
+          <p>
+            本プライバシーポリシーは、個人向けスマートクローゼットアプリケーション「<strong>Smart Closet</strong>」（公開案内ページ: <a href="./">https://tahosook.github.io/smart-closet/</a>、本番アプリ: <code>https://smart-closet-djw.pages.dev</code>、以下「本アプリ」）におけるユーザー情報の取り扱いについて定めるものです。
+          </p>
+
+          <h2>1. 取得・利用する情報と認証の仕組み</h2>
+          <ul>
+            <li>
+              <strong>Google OAuth 2.0 によるアクセス認証情報（Cloudflare Access 経由）:</strong>
+              本アプリの本番環境は Cloudflare Zero Trust（Cloudflare Access）で保護されており、ログイン時の本人確認に Google OAuth 2.0 を利用します。認証時にはアクセス可否の判定に必要な範囲の基本識別情報（メールアドレス、認証トークン内の基本クレーム）のみを参照し、許可されたオーナーおよび招待された家族以外のアクセスを遮断します。
+            </li>
+            <li>
+              <strong>端末内ストレージ情報（localStorage / IndexedDB）:</strong>
+              朝のコーディネート判定をオフラインかつ即時で行うため、着用履歴、NG ペア設定、服装データ、下書き情報、および服の写真データをブラウザの <code>localStorage</code> および <code>IndexedDB</code> に保存します。
+            </li>
+            <li>
+              <strong>ユーザー自身の Google Workspace 連携データ（任意・GAS 同期有効時）:</strong>
+              複数端末間での同期を有効にした場合、ユーザーが自ら作成・管理する Google Apps Script（GAS）ウェブアプリを経由して、ユーザー自身の Google スプレッドシート（着用履歴・NG 設定・同期メタ情報）および Google ドライブ非公開フォルダ（服の写真）とデータを同期します。同期データはユーザー本人が管理する Google インフラ上に保存され、本アプリ提供者やその他の第三者が運営する独自サーバーへ収集・転送されることはありません。
+            </li>
+            <li>
+              <strong>気象データの取得（Open-Meteo API）:</strong>
+              当日の気温に応じた袖丈や羽織りの提案を行うため、アプリ内に設定された地域の座標（緯度・経度）を外部サービスである Open-Meteo API へ送信し、天気予報を取得します。この通信に氏名・メールアドレス・クローゼットデータ等の個人識別情報は含まれません。
+            </li>
+          </ul>
+
+          <h2>2. 情報の利用目的</h2>
+          <p>取得・保存される情報は、以下の目的に限って利用します。</p>
+          <ul>
+            <li>本アプリへのアクセス制御および正当な利用者の本人確認（Cloudflare Access / Functions による JWT 検証）</li>
+            <li>コーディネート提案、着用履歴・NG 管理、端末間同期などのアプリ機能の提供</li>
+            <li>アプリの保守・セキュリティ確保および不正アクセスの防止</li>
+          </ul>
+
+          <h2>3. 第三者への提供・販売の禁止</h2>
+          <p>
+            本アプリは、法令に基づく場合を除き、ユーザーの個人情報や認証情報、クローゼットデータを第三者へ販売、貸与、または提供しません。広告配信や行動追跡のためのトラッキング Cookie も使用しません。なお、本アプリのホスティングおよび認証・同期・気象取得の仕組み上、Cloudflare Pages / Zero Trust（配信・アクセス制御）、Google Cloud / Google Workspace（OAuth 認証およびユーザー管理下の GAS・スプレッドシート・ドライブ）、Open-Meteo（設定地域の座標に基づく気象データの取得）の各外部インフラ／API を利用します。
+          </p>
+
+          <h2>4. データの保持・削除および連携解除</h2>
+          <ul>
+            <li>
+              <strong>端末内データの削除:</strong> ブラウザのサイトデータ消去またはアプリ内のデータ消去・履歴クリア機能により、端末内の記録や写真キャッシュをいつでも削除できます。
+            </li>
+            <li>
+              <strong>クラウド同期データの削除:</strong> ユーザー自身の Google スプレッドシートおよび Google ドライブフォルダ内のデータを直接削除または編集できます。
+            </li>
+            <li>
+              <strong>Google OAuth 連携の解除:</strong>
+              Google アカウントの
+              <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">
+                サードパーティ製のアプリとサービス管理ページ
+              </a>
+              から、認証連携をいつでも解除できます。
+            </li>
+          </ul>
+
+          <h2>5. 本ポリシーの変更</h2>
+          <p>
+            本アプリの仕様変更や運用方針の見直しに伴い、本プライバシーポリシーの内容を改定することがあります。重要な変更がある場合は本ページにて更新日を明記して公開します。
+          </p>
+
+          <h2>6. お問い合わせ (Contact)</h2>
+          <p>
+            本アプリおよび本プライバシーポリシーに関するお問い合わせは、GitHub リポジトリの
+            <a href="https://github.com/tahosook/smart-closet/issues" target="_blank" rel="noopener noreferrer">
+              tahosook/smart-closet Issues
+            </a>
+            よりご連絡ください。
+          </p>
+        </article>
+      </main>
+
+      <footer>
+        <span>© 2026 Smart Closet (tahosook/smart-closet)</span>
+        <div class="footer-links">
+          <a href="./">ホームへ戻る (Home)</a>
+          <a href="https://github.com/tahosook/smart-closet" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
