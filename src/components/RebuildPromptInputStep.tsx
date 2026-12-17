@@ -13,9 +13,9 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { RebuildMode } from '../types/closet';
-import { CopyFeedbackStatus } from '../utils/clipboard';
-import { downloadBlobAsFile, RebuildContactSheetResult } from '../utils/imageProcessor';
+import type { RebuildMode } from '../types/closet';
+import type { CopyFeedbackStatus } from '../utils/clipboard';
+import { downloadBlobAsFile, type RebuildContactSheetResult } from '../utils/imageProcessor';
 
 export interface RebuildPromptInputStepProps {
   rebuildMode: RebuildMode;

@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { CheckCircle2, Maximize2, X } from 'lucide-react';
-import { ClosetItem, SceneMode } from '../types/closet';
+import type { ClosetItem, SceneMode } from '../types/closet';
 import { formatGarmentMeasurements } from '../utils/garmentColors';
 import { ItemImage } from './ItemImage';
 

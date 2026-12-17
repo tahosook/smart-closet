@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import ts from 'typescript';
 
 const TS_EXTENSIONS = ['.ts', '.tsx', '.mts', '.mjs', '.js'];
 
@@ -40,27 +39,4 @@ export function resolve(specifier, context, nextResolve) {
     }
   }
   return nextResolve(specifier, context);
-}
-
-export function load(url, context, nextLoad) {
-  const cleanUrl = url.split('?')[0];
-  if (
-    url.startsWith('file://') &&
-    !url.includes('/node_modules/') &&
-    /\.(ts|tsx|mts)$/.test(cleanUrl)
-  ) {
-    const filePath = fileURLToPath(cleanUrl);
-    const source = fs.readFileSync(filePath, 'utf-8');
-    const { outputText } = ts.transpileModule(source, {
-      fileName: filePath,
-      compilerOptions: {
-        module: ts.ModuleKind.ESNext,
-        target: ts.ScriptTarget.ES2022,
-        jsx: ts.JsxEmit.ReactJSX,
-        esModuleInterop: true,
-      },
-    });
-    return { format: 'module', shortCircuit: true, source: outputText };
-  }
-  return nextLoad(url, context);
 }

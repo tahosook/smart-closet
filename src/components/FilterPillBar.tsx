@@ -1,5 +1,5 @@
 import React from 'react';
-import { FilterOption } from '../types/closet';
+import type { FilterOption } from '../types/closet';
 
 export interface FilterPillBarProps<T extends string = string> {
   options: readonly FilterOption<T>[];
