@@ -1,10 +1,12 @@
 import {
   ClosetData,
+  ClosetItem,
   GasSyncResponse,
   SyncTombstones,
   WearRecord,
   WifeNgPair,
 } from '../types/closet';
+import { getCanonicalNgPairIds } from './recommendations';
 
 function pruneTimestampMap(
   currentMap: Record<string, number> | undefined,
@@ -132,6 +134,55 @@ export function reconcileSyncResponse({
   );
   const remainingTombstonesPresent = hasRemainingTombstones(remainingTombstones);
 
+  const itemCategoryMap = new Map<string, ClosetItem>();
+  currentLocal.closetData.items.forEach((it) => itemCategoryMap.set(it.id, it));
+  if (serverResponse.customClosetData && Array.isArray(serverResponse.customClosetData.items)) {
+    serverResponse.customClosetData.items.forEach((it) => itemCategoryMap.set(it.id, it));
+  }
+
+  const parseCreatedAtTs = (createdAt?: string): number => {
+    if (!createdAt) return 0;
+    const rawTs = new Date(createdAt).getTime();
+    return Number.isFinite(rawTs) ? rawTs : 0;
+  };
+
+  const getPairLookupKeys = (
+    pair: WifeNgPair
+  ): { canonicalKey: string; rawKey: string; shirtId: string; pantsId: string } => {
+    const canon = getCanonicalNgPairIds(pair.shirtId, pair.pantsId, itemCategoryMap);
+    return {
+      canonicalKey: `${canon.shirtId}_${canon.pantsId}`,
+      rawKey: `${pair.shirtId}_${pair.pantsId}`,
+      shirtId: canon.shirtId,
+      pantsId: canon.pantsId,
+    };
+  };
+
+  const normalizeAndDedupeWifeNgPairs = (
+    pairs: WifeNgPair[],
+    predicate?: (pair: WifeNgPair) => boolean
+  ): WifeNgPair[] => {
+    const ngMap = new Map<string, WifeNgPair>();
+    for (const pair of pairs) {
+      if (!pair || !pair.shirtId || !pair.pantsId || pair.shirtId === pair.pantsId) continue;
+      if (predicate && !predicate(pair)) continue;
+      const { canonicalKey, shirtId, pantsId } = getPairLookupKeys(pair);
+      const normalizedPair: WifeNgPair =
+        pair.shirtId === shirtId && pair.pantsId === pantsId
+          ? pair
+          : { ...pair, shirtId, pantsId };
+      const existing = ngMap.get(canonicalKey);
+      const pairTs = parseCreatedAtTs(normalizedPair.createdAt);
+      const existingTs = existing ? parseCreatedAtTs(existing.createdAt) : 0;
+      if (!existing || pairTs >= existingTs) {
+        ngMap.set(canonicalKey, normalizedPair);
+      }
+    }
+    return Array.from(ngMap.values()).sort((a, b) =>
+      (b.createdAt || '').localeCompare(a.createdAt || '')
+    );
+  };
+
   // 通信中にローカル操作がなく、未送信 Tombstone も残っていない場合はサーバーレスポンスをそのまま採用
   if (!hasInFlightMutations && !remainingTombstonesPresent) {
     let closetData = currentLocal.closetData;
@@ -152,13 +203,15 @@ export function reconcileSyncResponse({
       isCustomDataPresent = false;
     }
 
+    const rawPairs = Array.isArray(serverResponse.wifeNgPairs)
+      ? serverResponse.wifeNgPairs
+      : currentLocal.wifeNgPairs;
+
     return {
       wearHistory: Array.isArray(serverResponse.wearHistory)
         ? serverResponse.wearHistory
         : currentLocal.wearHistory,
-      wifeNgPairs: Array.isArray(serverResponse.wifeNgPairs)
-        ? serverResponse.wifeNgPairs
-        : currentLocal.wifeNgPairs,
+      wifeNgPairs: normalizeAndDedupeWifeNgPairs(rawPairs),
       closetData,
       isCustomDataPresent,
       remainingTombstones: { deletedWearMap: {}, deletedWifeNgMap: {} },
@@ -232,22 +285,13 @@ export function reconcileSyncResponse({
   );
 
   // 2. WifeNgPairs の調停 (LWW + Tombstone フィルタ)
-  const parseCreatedAtTs = (createdAt?: string): number => {
-    if (!createdAt) return 0;
-    const rawTs = new Date(createdAt).getTime();
-    return Number.isFinite(rawTs) ? rawTs : 0;
-  };
-
-  const isWifeNgValid = (pair: WifeNgPair): boolean => {
-    if (!pair || !pair.shirtId || !pair.pantsId) return false;
-    const key = `${pair.shirtId}_${pair.pantsId}`;
-    const createdTs = parseCreatedAtTs(pair.createdAt);
+  const isKeyTombstoned = (key: string, createdTs: number): boolean => {
     if (
       remainingTombstones.deletedWifeNgMap &&
       remainingTombstones.deletedWifeNgMap[key] !== undefined &&
       createdTs <= remainingTombstones.deletedWifeNgMap[key]
     ) {
-      return false;
+      return true;
     }
     if (
       serverTombstones &&
@@ -260,8 +304,17 @@ export function reconcileSyncResponse({
         remainingTombstones.restoredWifeNgMap[key] >= serverTombstones.deletedWifeNgMap[key]
       )
     ) {
-      return false;
+      return true;
     }
+    return false;
+  };
+
+  const isWifeNgValid = (pair: WifeNgPair): boolean => {
+    if (!pair || !pair.shirtId || !pair.pantsId || pair.shirtId === pair.pantsId) return false;
+    const { canonicalKey, rawKey } = getPairLookupKeys(pair);
+    const createdTs = parseCreatedAtTs(pair.createdAt);
+    if (isKeyTombstoned(canonicalKey, createdTs)) return false;
+    if (rawKey !== canonicalKey && isKeyTombstoned(rawKey, createdTs)) return false;
     return true;
   };
 
@@ -270,21 +323,7 @@ export function reconcileSyncResponse({
     ...currentLocal.wifeNgPairs,
   ];
 
-  const ngMap = new Map<string, WifeNgPair>();
-  for (const pair of rawWifeNgList) {
-    if (!isWifeNgValid(pair)) continue;
-    const key = `${pair.shirtId}_${pair.pantsId}`;
-    const existing = ngMap.get(key);
-    const pairTs = parseCreatedAtTs(pair.createdAt);
-    const existingTs = existing ? parseCreatedAtTs(existing.createdAt) : 0;
-    if (!existing || pairTs >= existingTs) {
-      ngMap.set(key, pair);
-    }
-  }
-
-  const mergedWifeNgPairs = Array.from(ngMap.values()).sort((a, b) =>
-    (b.createdAt || '').localeCompare(a.createdAt || '')
-  );
+  const mergedWifeNgPairs = normalizeAndDedupeWifeNgPairs(rawWifeNgList, isWifeNgValid);
 
   // 3. ClosetData の調停 (LWW セマンティクス)
   let closetData = currentLocal.closetData;

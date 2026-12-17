@@ -26,6 +26,14 @@ import {
   resolveTodayOuterwearSelection,
   selectRecommendedTopsForOuterwear,
   recommendOuterwearsForOutfit,
+  WIFE_NG_REASON_DEFAULT,
+  SELF_NG_REASON_DEFAULT,
+  isSelfExperienceNgReason,
+  getCanonicalNgPairIds,
+  getWifeNgPairKey,
+  isSameCategoryShirtNgPair,
+  mergeClosetDataWithWifeNg,
+  checkIsNgPair,
 } from '../../src/utils/recommendations.ts';
 import {
   analyzeWardrobeStats,
@@ -1400,5 +1408,107 @@ describe('Domain Recommendations, Outerwear UX, Gallery & Wardrobe Archive', () 
     assert.equal(pickerResShortFallback.isUsingTempFallback, true);
     assert.deepEqual(pickerResShortFallback.recommended.map((r) => r.outerwear.id), ['S11']);
     assert.deepEqual(pickerResShortFallback.ngList.map((n) => n.outerwear.id), ['S10']);
+
+    // 7. Layering NG (羽織り×トップス) normalization, schema isolation, Step 2a & Step 3 filtering, and duplicate merge
+    assert.deepEqual(getCanonicalNgPairIds('P8', 'S10'), { shirtId: 'S10', pantsId: 'P8' });
+    assert.deepEqual(getCanonicalNgPairIds('S10', 'S2', itemMap), { shirtId: 'S2', pantsId: 'S10' });
+    assert.equal(getWifeNgPairKey('S10', 'S2', itemMap), 'S2_S10');
+    assert.equal(getWifeNgPairKey('S2', 'S10', itemMap), 'S2_S10');
+    assert.equal(isSelfExperienceNgReason(SELF_NG_REASON_DEFAULT), true);
+    assert.equal(isSelfExperienceNgReason(WIFE_NG_REASON_DEFAULT), false);
+
+    const layeringNgPair = {
+      shirtId: 'S2',
+      pantsId: 'S10',
+      reason: SELF_NG_REASON_DEFAULT,
+      createdAt: '2026-12-17',
+    };
+    assert.equal(isSameCategoryShirtNgPair(layeringNgPair, itemMap), true);
+    assert.equal(
+      isSameCategoryShirtNgPair(
+        { shirtId: 'S2', pantsId: 'P1', reason: WIFE_NG_REASON_DEFAULT, createdAt: '2026-12-17' },
+        itemMap
+      ),
+      false
+    );
+
+    // mergeClosetDataWithWifeNg must NOT push same-category shirt IDs into ClosetItem.ngIds
+    const mergedForSchema = mergeClosetDataWithWifeNg(
+      { updatedAt: 1, items: [...allShirts, ...allPants] },
+      [layeringNgPair]
+    );
+    const mergedShirtNavy = mergedForSchema.items.find((i) => i.id === 'S2');
+    const mergedOuterNavy = mergedForSchema.items.find((i) => i.id === 'S10');
+    assert.ok(!mergedShirtNavy.ngIds.includes('S10'));
+    assert.ok(!mergedOuterNavy.ngIds.includes('S2'));
+    assert.equal(validateClosetDataSchema(mergedForSchema).valid, true);
+
+    // checkIsNgPair detects both orders for layering NG
+    assert.equal(checkIsNgPair('S10', 'S2', mergedForSchema.items, [layeringNgPair]).isWifeNg, true);
+    assert.equal(checkIsNgPair('S2', 'S10', mergedForSchema.items, [layeringNgPair]).reason, SELF_NG_REASON_DEFAULT);
+
+    // Step 2a: selectRecommendedTopsForOuterwear isolates S2 into ngTops when (S2, S10) is registered
+    const topsWithLayeringNg = selectRecommendedTopsForOuterwear({
+      outerwear: outerNavy,
+      shirts: [shirtWhite, shirtNavy],
+      pants: allPants,
+      scene: 'office',
+      sleeveCategory: 'long',
+      wearHistory: [],
+      wifeNgPairs: [layeringNgPair],
+      todayStr,
+    });
+    assert.deepEqual(topsWithLayeringNg.recommendedTops.map((t) => t.id), ['S1']);
+    assert.deepEqual(topsWithLayeringNg.ngTops.map((n) => n.top.id), ['S2']);
+    assert.equal(topsWithLayeringNg.ngTops[0].reason, SELF_NG_REASON_DEFAULT);
+    assert.equal(topsWithLayeringNg.nextSelectedTopId, 'S1');
+
+    // Step 3: recommendOuterwearsForOutfit isolates outerNavy when (S2, S10) is registered with shirtIsWifeNg=true
+    const pickerWithLayeringNg = recommendOuterwearsForOutfit({
+      baseShirt: shirtNavy,
+      basePants: pantsGreige,
+      scene: 'office',
+      sleeveCategory: 'long',
+      availableOuterwears: [outerNavy, outerCharcoal],
+      itemMap,
+      wifeNgPairs: [layeringNgPair],
+      wearHistory: [],
+      todayStr,
+    });
+    assert.deepEqual(pickerWithLayeringNg.recommended.map((r) => r.outerwear.id), ['S11']);
+    assert.equal(pickerWithLayeringNg.ngList.length, 1);
+    assert.equal(pickerWithLayeringNg.ngList[0].outerwear.id, 'S10');
+    assert.equal(pickerWithLayeringNg.ngList[0].shirtIsWifeNg, true);
+    assert.equal(pickerWithLayeringNg.ngList[0].pantsIsWifeNg, false);
+    assert.ok(pickerWithLayeringNg.ngList[0].reason.includes('トップス'));
+
+    // duplicateMerge: merging S10 into S2 removes self-pair (S2, S2) and tombstones old canonical key S2_S10
+    const dupMergeRes = executeDuplicateMerge({
+      closetData: { updatedAt: 100, items: [...allShirts, ...allPants] },
+      wearHistory: [],
+      wifeNgPairs: [
+        layeringNgPair,
+        { shirtId: 'S10', pantsId: 'P2', reason: WIFE_NG_REASON_DEFAULT, createdAt: '2026-12-16' },
+      ],
+      selections: [
+        {
+          groupKey: 'dup-s2-s10',
+          survivorId: 'S2',
+          removedIds: ['S10'],
+          included: true,
+        },
+      ],
+    });
+    assert.equal(dupMergeRes.ok, true);
+    assert.equal(
+      dupMergeRes.wifeNgPairs.some((p) => p.shirtId === p.pantsId),
+      false,
+      'Self-pair created by duplicate merge must be removed'
+    );
+    assert.notEqual(dupMergeRes.tombstones.deletedWifeNgMap['S2_S10'], undefined);
+    assert.ok(
+      dupMergeRes.wifeNgPairs.some((p) => p.shirtId === 'S2' && p.pantsId === 'P2')
+    );
+    assert.notEqual(dupMergeRes.tombstones.deletedWifeNgMap['S10_P2'], undefined);
   });
 });

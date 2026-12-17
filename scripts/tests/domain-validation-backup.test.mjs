@@ -964,4 +964,89 @@ describe('Domain Schema Validation, Cooling & Backup Restoration', () => {
     assert.equal(gasTieRes.ok, true);
     assert.equal(gasTieRes.wearHistory.find((r) => r.date === '2026-12-10')?.id, 'w-local-tie');
   });
+
+  test('TC 42: layering NG (shirt x shirt) backup normalization, dedup & sync tombstones', () => {
+    const rawCloset = getClosetFixture();
+    const shirts = rawCloset.items.filter((i) => i.category === 'shirt');
+    const shirtA = shirts[0];
+    const shirtB = shirts[1];
+
+    // Backup normalizes reversed (S10, S2) -> (S2, S10) and deduplicates reverse duplicates
+    const backupRes = validateClosetBackupData({
+      items: rawCloset.items,
+      wearHistory: [],
+      wifeNgPairs: [
+        { shirtId: shirtB.id, pantsId: shirtA.id, reason: '実績NG（自分で違和感）', createdAt: '2026-12-16' },
+        { shirtId: shirtA.id, pantsId: shirtB.id, reason: '奥様NG指定', createdAt: '2026-12-17' },
+      ],
+    });
+    assert.equal(backupRes.valid, true);
+    assert.equal(backupRes.wifeNgPairs.length, 1);
+    assert.equal(backupRes.wifeNgPairs[0].shirtId, shirtA.id);
+    assert.equal(backupRes.wifeNgPairs[0].pantsId, shirtB.id);
+    assert.equal(backupRes.wifeNgPairs[0].reason, '奥様NG指定');
+
+    // Self-pair in backup must be rejected
+    const selfPairRes = validateClosetBackupData({
+      items: rawCloset.items,
+      wearHistory: [],
+      wifeNgPairs: [
+        { shirtId: shirtA.id, pantsId: shirtA.id, reason: '不正自己ペア', createdAt: '2026-12-17' },
+      ],
+    });
+    assert.equal(selfPairRes.valid, false);
+
+    // Sync reconcile honors legacy reverse tombstone when server returns (S10, S2)
+    const legacyKey = `${shirtB.id}_${shirtA.id}`;
+    const canonicalKey = `${shirtA.id}_${shirtB.id}`;
+    const dec16Ms = new Date('2026-12-16').getTime();
+    const reconcileTombstoneRes = reconcileSyncResponse({
+      serverResponse: {
+        ok: true,
+        wearHistory: [],
+        wifeNgPairs: [
+          { shirtId: shirtB.id, pantsId: shirtA.id, reason: '実績NG（自分で違和感）', createdAt: '2026-12-16' },
+          { shirtId: shirtA.id, pantsId: shirtA.id, reason: 'self', createdAt: '2026-12-16' },
+        ],
+        tombstones: { deletedWearMap: {}, deletedWifeNgMap: {} },
+      },
+      currentLocal: {
+        wearHistory: [],
+        wifeNgPairs: [],
+        closetData: rawCloset,
+        hasCustomData: false,
+        tombstones: { deletedWearMap: {}, deletedWifeNgMap: { [legacyKey]: dec16Ms + 1000 } },
+      },
+      sentTombstones: { deletedWearMap: {}, deletedWifeNgMap: {} },
+      hasInFlightMutations: true,
+      defaultClosetData: rawCloset,
+    });
+    assert.equal(reconcileTombstoneRes.wifeNgPairs.length, 0);
+
+    // Sync reconcile normalizes newer server layering pair (and rejects self-pair) even on fast-path
+    const reconcileNormalizedRes = reconcileSyncResponse({
+      serverResponse: {
+        ok: true,
+        wearHistory: [],
+        wifeNgPairs: [
+          { shirtId: shirtB.id, pantsId: shirtA.id, reason: '実績NG（自分で違和感）', createdAt: '2026-12-17' },
+          { shirtId: shirtA.id, pantsId: shirtA.id, reason: 'self', createdAt: '2026-12-17' },
+        ],
+        tombstones: { deletedWearMap: {}, deletedWifeNgMap: {} },
+      },
+      currentLocal: {
+        wearHistory: [],
+        wifeNgPairs: [],
+        closetData: rawCloset,
+        hasCustomData: false,
+        tombstones: { deletedWearMap: {}, deletedWifeNgMap: { [canonicalKey]: dec16Ms } },
+      },
+      sentTombstones: { deletedWearMap: {}, deletedWifeNgMap: { [canonicalKey]: dec16Ms } },
+      hasInFlightMutations: false,
+      defaultClosetData: rawCloset,
+    });
+    assert.equal(reconcileNormalizedRes.wifeNgPairs.length, 1);
+    assert.equal(reconcileNormalizedRes.wifeNgPairs[0].shirtId, shirtA.id);
+    assert.equal(reconcileNormalizedRes.wifeNgPairs[0].pantsId, shirtB.id);
+  });
 });

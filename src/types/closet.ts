@@ -604,10 +604,17 @@ export interface SelectRecommendedTopsForOuterwearParams {
   limit?: number;
 }
 
+export interface NgTopCandidate {
+  top: ClosetItem;
+  reason: string;
+  isWifeNg: boolean;
+}
+
 export interface TopsForOuterwearResult {
   recommendedTops: ClosetItem[];
   matchingTops: ClosetItem[];
   hiddenTops: ClosetItem[];
+  ngTops: NgTopCandidate[];
   scoredCandidates: RecommendedShirtScoredItem[];
   nextSelectedTopId?: string;
 }
@@ -625,6 +632,8 @@ export interface NgOuterwearCandidate {
   outerwear: ClosetItem;
   reason: string;
   isWifeNg: boolean;
+  pantsIsWifeNg?: boolean;
+  shirtIsWifeNg?: boolean;
 }
 
 export interface OuterwearPickerRecommendationsResult {

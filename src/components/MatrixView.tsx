@@ -7,6 +7,7 @@ import {
   Building2,
   ShieldAlert,
   Sparkles,
+  Undo2,
 } from 'lucide-react';
 import {
   ClosetItem,
@@ -15,6 +16,15 @@ import {
 import { useClosetStore } from '../hooks/useClosetStore';
 import { ItemImage } from './ItemImage';
 import { FilterPillBar } from './FilterPillBar';
+import {
+  NgReasonChoice,
+  NgReasonSelector,
+  resolveNgReasonText,
+} from './NgReasonSelector';
+import {
+  isSameCategoryShirtNgPair,
+  isSelfExperienceNgReason,
+} from '../utils/recommendations';
 import {
   MATRIX_CATEGORY_FILTER_OPTIONS,
   MATRIX_ANALYSIS_FILTER_OPTIONS,
@@ -38,10 +48,12 @@ export const MatrixView: React.FC = () => {
     shirt: ClosetItem;
     pants: ClosetItem;
   } | null>(null);
+  const [ngReasonChoice, setNgReasonChoice] = useState<NgReasonChoice>(null);
 
   const focusSectionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    setNgReasonChoice(null);
     if (!selectedPair) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -98,6 +110,9 @@ export const MatrixView: React.FC = () => {
   const getCellStatus = useCallback((shirt: ClosetItem, p: ClosetItem) => {
     const ngInfo = isNgPair(shirt.id, p.id);
     if (ngInfo.isWifeNg) {
+      if (isSelfExperienceNgReason(ngInfo.reason)) {
+        return { symbol: '⚠️', label: '実績NG', bg: 'bg-amber-950/70 text-amber-300 border-amber-700/60' };
+      }
       return { symbol: '🚨', label: '奥様NG', bg: 'bg-rose-950/80 text-rose-300 border-rose-700/60' };
     }
     if (ngInfo.isNg) {
@@ -189,7 +204,7 @@ export const MatrixView: React.FC = () => {
         status: getCellStatus(selectedFocusItem, p),
         ngInfo: isNgPair(selectedFocusItem.id, p.id),
       })).sort((a, b) => {
-        const order: Record<string, number> = { '◎': 1, '○': 2, '△': 3, '🚨': 4, '×': 5 };
+        const order: Record<string, number> = { '◎': 1, '○': 2, '△': 3, '🚨': 4, '⚠️': 4, '×': 5 };
         return (order[a.status.symbol] || 99) - (order[b.status.symbol] || 99);
       });
     } else {
@@ -198,11 +213,96 @@ export const MatrixView: React.FC = () => {
         status: getCellStatus(s, selectedFocusItem),
         ngInfo: isNgPair(s.id, selectedFocusItem.id),
       })).sort((a, b) => {
-        const order: Record<string, number> = { '◎': 1, '○': 2, '△': 3, '🚨': 4, '×': 5 };
+        const order: Record<string, number> = { '◎': 1, '○': 2, '△': 3, '🚨': 4, '⚠️': 4, '×': 5 };
         return (order[a.status.symbol] || 99) - (order[b.status.symbol] || 99);
       });
     }
   }, [selectedFocusItem, shirts, pants, isNgPair, getCellStatus]);
+
+  const activeShirtIdSet = useMemo(() => new Set(shirts.map((s) => s.id)), [shirts]);
+
+  const layeringNgPairs = useMemo(() => {
+    return wifeNgPairs
+      .filter(
+        (pair) =>
+          isSameCategoryShirtNgPair(pair, itemMap) &&
+          activeShirtIdSet.has(pair.shirtId) &&
+          activeShirtIdSet.has(pair.pantsId)
+      )
+      .map((pair) => {
+        const a = itemMap.get(pair.shirtId)!;
+        const b = itemMap.get(pair.pantsId)!;
+        const outerwearItem =
+          a.isOuterwear && !b.isOuterwear ? a : b.isOuterwear && !a.isOuterwear ? b : a;
+        const topItem = outerwearItem.id === a.id ? b : a;
+        return { pair, outerwearItem, topItem };
+      });
+  }, [wifeNgPairs, itemMap, activeShirtIdSet]);
+
+  const focusLayeringNgPairs = useMemo(() => {
+    if (!selectedFocusItem || selectedFocusItem.category !== 'shirt') return [];
+    return layeringNgPairs.filter(
+      ({ outerwearItem, topItem }) =>
+        outerwearItem.id === selectedFocusItem.id || topItem.id === selectedFocusItem.id
+    );
+  }, [layeringNgPairs, selectedFocusItem]);
+
+  const renderLayeringNgSection = (
+    entries: typeof layeringNgPairs,
+    title: string
+  ) => {
+    if (entries.length === 0) return null;
+    return (
+      <div className="p-3 bg-slate-900/70 border border-slate-700/80 rounded-xl space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+            <span>🧥×👔</span>
+            <span>{title}</span>
+          </span>
+          <span className="text-[11px] font-bold text-slate-400">{entries.length}件</span>
+        </div>
+        <div className="space-y-1.5">
+          {entries.map(({ pair, outerwearItem, topItem }) => {
+            const isSelfNg = isSelfExperienceNgReason(pair.reason);
+            return (
+              <div
+                key={`${pair.shirtId}_${pair.pantsId}`}
+                className="flex items-center justify-between gap-2 p-2.5 bg-slate-800/80 border border-slate-700/70 rounded-xl"
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                        isSelfNg
+                          ? 'bg-amber-950/80 text-amber-300 border border-amber-700/60'
+                          : 'bg-rose-950/80 text-rose-300 border border-rose-700/60'
+                      }`}
+                    >
+                      {isSelfNg ? '⚠️ 実績NG' : '🚨 奥様NG'}
+                    </span>
+                    <span className="text-xs font-semibold text-white truncate">
+                      {outerwearItem.name} × {topItem.name}
+                    </span>
+                  </div>
+                  {pair.reason && (
+                    <div className="text-[11px] text-slate-400 truncate">{pair.reason}</div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeWifeNg(pair.shirtId, pair.pantsId)}
+                  className="min-h-[44px] px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1 flex-shrink-0 transition-colors"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span>解除する</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-6 pb-20">
@@ -457,9 +557,19 @@ export const MatrixView: React.FC = () => {
                 );
               })}
             </div>
+            {renderLayeringNgSection(
+              focusLayeringNgPairs,
+              'このアイテムの 羽織り × トップス NG'
+            )}
           </div>
         </section>
       )}
+
+      {layeringNgPairs.length > 0 &&
+        renderLayeringNgSection(
+          layeringNgPairs,
+          '登録済みの 羽織り × トップス NG'
+        )}
 
       {/* 第3層：全体マトリックス表（高密度表＋フィルター、常時表示） */}
       <section className="bg-slate-800/90 border border-slate-700/80 rounded-2xl shadow-xl overflow-hidden">
@@ -511,6 +621,7 @@ export const MatrixView: React.FC = () => {
               <span className="text-emerald-300 font-semibold">○ リモート推奨</span>
               <span className="text-slate-400">△ 着用可</span>
               <span className="text-rose-300 font-semibold">🚨 奥様NG</span>
+              <span className="text-amber-300 font-semibold">⚠️ 実績NG</span>
               <span className="text-slate-500">× 絶対NG</span>
               <span className="text-[10px] text-slate-500 ml-auto">※各セルをタップで相性詳細</span>
             </div>
@@ -696,8 +807,8 @@ export const MatrixView: React.FC = () => {
                     </div>
                   )}
 
-                  {/* 奥様NG登録・解除ボタン */}
-                  <div className="pt-2">
+                  {/* 奥様NG / 実績NG 登録・解除ボタン */}
+                  <div className="pt-2 space-y-2.5">
                     {ngCheck.isWifeNg ? (
                       <button
                         type="button"
@@ -707,19 +818,31 @@ export const MatrixView: React.FC = () => {
                         }}
                         className="w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition-colors"
                       >
-                        🚨 奥様NGを解除する
+                        {isSelfExperienceNgReason(ngCheck.reason)
+                          ? '⚠️ 実績NGを解除する'
+                          : '🚨 奥様NGを解除する'}
                       </button>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          registerWifeNg(selectedPair.shirt.id, selectedPair.pants.id);
-                          setSelectedPair(null);
-                        }}
-                        className="w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-900/40 transition-colors"
-                      >
-                        🚨 奥様NGに登録する（候補から除外）
-                      </button>
+                      <>
+                        <NgReasonSelector
+                          value={ngReasonChoice}
+                          onChange={setNgReasonChoice}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            registerWifeNg(
+                              selectedPair.shirt.id,
+                              selectedPair.pants.id,
+                              resolveNgReasonText(ngReasonChoice)
+                            );
+                            setSelectedPair(null);
+                          }}
+                          className="w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-900/40 transition-colors"
+                        >
+                          🚨 NGに登録する（候補から除外）
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>

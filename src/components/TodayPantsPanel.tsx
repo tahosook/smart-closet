@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowUp,
@@ -13,11 +13,13 @@ import {
 import {
   ClosetItem,
   NgPantsCandidateResult,
+  NgTopCandidate,
   RecommendationResult,
   TodayStartMode,
   WearRecord,
 } from '../types/closet';
 import { formatGarmentMeasurements } from '../utils/garmentColors';
+import { isSelfExperienceNgReason } from '../utils/recommendations';
 import { GarmentSelectCard } from './GarmentSelectCard';
 import { ItemImage } from './ItemImage';
 
@@ -27,12 +29,14 @@ export interface OuterwearTopSelectionConfig {
   recommendedTops: ClosetItem[];
   matchingTops: ClosetItem[];
   hiddenTops: ClosetItem[];
+  ngTops: NgTopCandidate[];
   showAllTops: boolean;
   onToggleShowAllTops: () => void;
   showHiddenTops: boolean;
   onToggleShowHiddenTops: () => void;
   onSelectTop: (topId: string) => void;
   onZoomTop: (items: ClosetItem[], currentItemId: string) => void;
+  onRemoveOuterTopWifeNg?: (top: ClosetItem) => void;
 }
 
 export interface TodayPantsPanelProps {
@@ -98,6 +102,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
   onOpenOuterwearPicker,
   onClearTodayOuterwear,
 }) => {
+  const [showNgTopsForOuterwear, setShowNgTopsForOuterwear] = useState(false);
   const isOuterwearMode = startMode === 'outerwear' && Boolean(selectedOuterwear);
   const contextItem = isOuterwearMode && selectedOuterwear ? selectedOuterwear : selectedShirt;
   const previewOuterwear = isOuterwearMode ? selectedOuterwear : undefined;
@@ -339,6 +344,89 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                           showColor
                         />
                       ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {outerwearTopSelection.ngTops.length > 0 && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setShowNgTopsForOuterwear((prev) => !prev)}
+                    className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-900/80 hover:bg-slate-900 border border-rose-900/40 text-[11px] font-semibold text-rose-300 flex items-center justify-between transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
+                      <span>
+                        🚫 この羽織りとNGのトップス（{outerwearTopSelection.ngTops.length}着）
+                      </span>
+                    </div>
+                    {showNgTopsForOuterwear ? (
+                      <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                    )}
+                  </button>
+
+                  {showNgTopsForOuterwear && (
+                    <div className="space-y-2 mt-2">
+                      {outerwearTopSelection.ngTops.map(({ top, reason, isWifeNg }) => {
+                        const isSelfNg = isWifeNg && isSelfExperienceNgReason(reason);
+                        return (
+                          <div
+                            key={top.id}
+                            className="p-2.5 rounded-xl bg-slate-950/70 border border-rose-900/40 space-y-2"
+                          >
+                            <div className="flex items-start gap-2.5">
+                              <div className="w-10 h-12 rounded-lg overflow-hidden bg-slate-900 border border-slate-800 flex-shrink-0">
+                                <ItemImage
+                                  item={top}
+                                  showBadge={false}
+                                  className="w-full h-full"
+                                  imgClassName="object-contain"
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-[10px] font-bold text-slate-400">
+                                    {top.id}
+                                  </span>
+                                  <span className="text-xs font-bold text-slate-200 truncate">
+                                    {top.name}
+                                  </span>
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                                      isWifeNg
+                                        ? isSelfNg
+                                          ? 'bg-amber-900/70 text-amber-200 border-amber-700/60'
+                                          : 'bg-rose-900/80 text-rose-200 border-rose-700/60'
+                                        : 'bg-rose-950/90 text-rose-300 border-rose-800/60'
+                                    }`}
+                                  >
+                                    {isWifeNg ? (isSelfNg ? '⚠️ 実績NG' : '🚨 奥様NG') : '× 絶対NG'}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-rose-400/95 leading-snug mt-1">
+                                  理由: {reason}
+                                </div>
+                              </div>
+                            </div>
+                            {isWifeNg && outerwearTopSelection.onRemoveOuterTopWifeNg && (
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => outerwearTopSelection.onRemoveOuterTopWifeNg?.(top)}
+                                  className="min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1 transition-colors"
+                                >
+                                  <Undo2 className="w-3.5 h-3.5 flex-shrink-0" />
+                                  <span>{isSelfNg ? '実績NGを解除する' : '奥様NGを解除する'}</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -674,9 +762,15 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                             <span className="text-[10px] font-bold text-slate-400">{p.id}</span>
                             <span className="text-xs font-bold text-slate-200 truncate">{p.name}</span>
                             {isWifeNg ? (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-900/80 text-rose-200 border border-rose-700/60">
-                                🚨 奥様NG
-                              </span>
+                              isSelfExperienceNgReason(reason) ? (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-900/70 text-amber-200 border border-amber-700/60">
+                                  ⚠️ 実績NG
+                                </span>
+                              ) : (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-900/80 text-rose-200 border border-rose-700/60">
+                                  🚨 奥様NG
+                                </span>
+                              )
                             ) : (
                               <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-950/90 text-rose-300 border border-rose-800/60">
                                 × 絶対NG

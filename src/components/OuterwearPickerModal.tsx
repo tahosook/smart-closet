@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Maximize2, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Maximize2, Sparkles, Undo2, X } from 'lucide-react';
 import {
   ClosetItem,
   OuterwearPickerRecommendationsResult,
   RecommendedOuterwearForOutfitItem,
 } from '../types/closet';
+import { isSelfExperienceNgReason } from '../utils/recommendations';
 import { ItemImage } from './ItemImage';
 import { FullscreenPhotoViewer } from './FullscreenPhotoViewer';
 import { GarmentSelectCard } from './GarmentSelectCard';
@@ -17,6 +18,7 @@ export interface OuterwearPickerModalProps {
   recommendations: OuterwearPickerRecommendationsResult;
   selectedOuterwearId?: string;
   onSelectOuterwear: (outerwearId: string | undefined) => void;
+  onRemoveNgPair?: (shirtId: string, pantsId: string) => void;
 }
 
 const RANK_LABELS = ['🥇 第1候補', '🥈 第2候補', '🥉 第3候補'];
@@ -33,6 +35,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
   recommendations,
   selectedOuterwearId,
   onSelectOuterwear,
+  onRemoveNgPair,
 }) => {
   const [previewState, setPreviewState] = useState<{
     items: ClosetItem[];
@@ -346,62 +349,91 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
 
                   {showNgOuterwears && (
                     <div className="space-y-2">
-                      {ngList.map(({ outerwear, reason, isWifeNg }) => (
+                      {ngList.map(({ outerwear, reason, isWifeNg, pantsIsWifeNg, shirtIsWifeNg }) => {
+                        const isSelfNg = isWifeNg && isSelfExperienceNgReason(reason);
+                        return (
                         <div
                           key={outerwear.id}
-                          className="p-2.5 rounded-xl bg-slate-950/70 border border-rose-900/40 flex items-start gap-2.5"
+                          className="p-2.5 rounded-xl bg-slate-950/70 border border-rose-900/40 space-y-2"
                         >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPreviewState({
-                                items: ngList.map((n) => n.outerwear),
-                                currentItemId: outerwear.id,
-                              })
-                            }
-                            className="w-11 h-14 rounded-lg overflow-hidden bg-slate-900 border border-slate-800 flex-shrink-0 relative group"
-                            title={`${outerwear.id} ${outerwear.name} を拡大`}
-                            aria-label={`${outerwear.id} ${outerwear.name} を拡大`}
-                          >
-                            <ItemImage
-                              item={outerwear}
-                              showBadge={false}
-                              className="w-full h-full pointer-events-none"
-                              imgClassName="object-contain"
-                            />
-                            <span className="flex items-center justify-center absolute bottom-0.5 right-0.5 p-0.5 rounded bg-slate-900/85 text-slate-300">
-                              <Maximize2 className="w-2.5 h-2.5" />
-                            </span>
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[10px] font-bold text-slate-400">
-                                {outerwear.id}
+                          <div className="flex items-start gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewState({
+                                  items: ngList.map((n) => n.outerwear),
+                                  currentItemId: outerwear.id,
+                                })
+                              }
+                              className="w-11 h-14 rounded-lg overflow-hidden bg-slate-900 border border-slate-800 flex-shrink-0 relative group"
+                              title={`${outerwear.id} ${outerwear.name} を拡大`}
+                              aria-label={`${outerwear.id} ${outerwear.name} を拡大`}
+                            >
+                              <ItemImage
+                                item={outerwear}
+                                showBadge={false}
+                                className="w-full h-full pointer-events-none"
+                                imgClassName="object-contain"
+                              />
+                              <span className="flex items-center justify-center absolute bottom-0.5 right-0.5 p-0.5 rounded bg-slate-900/85 text-slate-300">
+                                <Maximize2 className="w-2.5 h-2.5" />
                               </span>
-                              <span className="text-xs font-bold text-slate-200 truncate">
-                                {outerwear.name}
-                              </span>
-                              <span
-                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
-                                  isWifeNg
-                                    ? 'bg-rose-900/80 text-rose-200 border-rose-700/60'
-                                    : 'bg-rose-950/90 text-rose-300 border-rose-800/60'
-                                }`}
-                              >
-                                {isWifeNg ? '🚨 奥様NG' : '× 絶対NG'}
-                              </span>
-                              {outerwear.color && (
-                                <span className="px-1.5 py-0.5 rounded text-[9px] text-slate-300 bg-slate-900 border border-slate-700">
-                                  🎨 {outerwear.color}
+                            </button>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-[10px] font-bold text-slate-400">
+                                  {outerwear.id}
                                 </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-rose-400/95 leading-snug mt-1">
-                              理由: {reason}
+                                <span className="text-xs font-bold text-slate-200 truncate">
+                                  {outerwear.name}
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                                    isWifeNg
+                                      ? isSelfNg
+                                        ? 'bg-amber-900/70 text-amber-200 border-amber-700/60'
+                                        : 'bg-rose-900/80 text-rose-200 border-rose-700/60'
+                                      : 'bg-rose-950/90 text-rose-300 border-rose-800/60'
+                                  }`}
+                                >
+                                  {isWifeNg ? (isSelfNg ? '⚠️ 実績NG' : '🚨 奥様NG') : '× 絶対NG'}
+                                </span>
+                                {outerwear.color && (
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] text-slate-300 bg-slate-900 border border-slate-700">
+                                    🎨 {outerwear.color}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-rose-400/95 leading-snug mt-1">
+                                理由: {reason}
+                              </div>
                             </div>
                           </div>
+                          {isWifeNg && onRemoveNgPair && (
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (pantsIsWifeNg) {
+                                    onRemoveNgPair(outerwear.id, basePants.id);
+                                  }
+                                  if (shirtIsWifeNg) {
+                                    onRemoveNgPair(outerwear.id, baseShirt.id);
+                                  }
+                                  if (!pantsIsWifeNg && !shirtIsWifeNg) {
+                                    onRemoveNgPair(outerwear.id, basePants.id);
+                                  }
+                                }}
+                                className="min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1 transition-colors"
+                              >
+                                <Undo2 className="w-3.5 h-3.5 flex-shrink-0" />
+                                <span>{isSelfNg ? '実績NGを解除する' : '奥様NGを解除する'}</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
