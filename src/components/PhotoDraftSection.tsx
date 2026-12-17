@@ -12,7 +12,7 @@ import { FailedDriveUploadBanner } from './FailedDriveUploadBanner';
 interface PhotoDraftSectionProps {
   registrationMode: 'single' | 'batch';
   onModeSwitch: (targetMode: 'single' | 'batch') => void;
-  fileInputRef: React.RefObject<HTMLInputElement>;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
   onFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
   isProcessingImage: boolean;
   previewDataUrl: string | null;

@@ -57,7 +57,7 @@ export interface TodayPantsPanelProps {
   showNgAccordion: boolean;
   onToggleNgAccordion: () => void;
   isSelectedPantsInNg: boolean;
-  recommendationsRef: React.RefObject<HTMLElement>;
+  recommendationsRef: React.RefObject<HTMLElement | null>;
   onScrollToShirts: () => void;
   onZoomPair: (pair: { shirt: ClosetItem; pants: ClosetItem; outerwear?: ClosetItem }) => void;
   onSelectWear: (pants: ClosetItem) => void;
