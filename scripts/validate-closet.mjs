@@ -8,6 +8,7 @@ const projectRoot = path.resolve(__dirname, '..');
 
 const closetJsonPath = path.join(projectRoot, 'src/data/closet.json');
 const publicDir = path.join(projectRoot, 'public');
+const siteDir = path.join(projectRoot, 'site');
 const srcDir = path.join(projectRoot, 'src');
 const functionsDir = path.join(projectRoot, 'functions');
 
@@ -259,8 +260,9 @@ export function runValidation() {
     }
   }
 
-  // Check private photos in public/
+  // Check private photos in public/ and site/
   scanDirForPrivatePhotos(publicDir, errors);
+  scanDirForPrivatePhotos(siteDir, errors);
 
   // 2. Check relationship references
   for (const item of data.items) {
@@ -305,6 +307,7 @@ export function runValidation() {
     path.join(projectRoot, 'gas'),
     path.join(projectRoot, 'scripts'),
     path.join(projectRoot, 'docs'),
+    path.join(projectRoot, 'site'),
     path.join(projectRoot, 'README.md'),
     path.join(projectRoot, 'AGENTS.md'),
   ], errors);

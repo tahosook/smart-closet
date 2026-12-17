@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta
+      name="description"
+      content="Smart Closet — 天気・TPO・手持ち服の相性をもとに毎朝1秒でコーディネートを提案するパーソナル・スマートクローゼット PWA の公開案内ページです。"
+    />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <title>Smart Closet | 1秒即決スマートクローゼット</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --surface: #1e293b;
+        --surface-soft: rgba(30, 41, 59, 0.72);
+        --border: #334155;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+        --accent-strong: #2563eb;
+        --ok: #34d399;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN",
+          "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif;
+        background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.14), transparent 42%), var(--bg);
+        color: var(--text);
+        line-height: 1.7;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: var(--accent);
+      }
+
+      .container {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 24px 20px 56px;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        color: var(--text);
+        min-height: 44px;
+      }
+
+      .brand img {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+      }
+
+      .brand-title {
+        font-weight: 700;
+        font-size: 1.125rem;
+        letter-spacing: 0.01em;
+      }
+
+      .brand-sub {
+        display: block;
+        font-size: 0.75rem;
+        color: var(--muted);
+        font-weight: 500;
+      }
+
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .nav-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 14px;
+        border-radius: 10px;
+        text-decoration: none;
+        color: var(--text);
+        font-size: 0.9rem;
+        font-weight: 500;
+        border: 1px solid transparent;
+      }
+
+      .nav-link:hover,
+      .nav-link:focus-visible {
+        background: var(--surface);
+        border-color: var(--border);
+      }
+
+      .hero {
+        margin-top: 32px;
+        padding: 28px 24px;
+        border-radius: 18px;
+        background: linear-gradient(145deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95));
+        border: 1px solid var(--border);
+      }
+
+      .badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--accent);
+        background: rgba(56, 189, 248, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        margin-bottom: 12px;
+      }
+
+      h1 {
+        margin: 0 0 12px;
+        font-size: clamp(1.65rem, 3.2vw, 2.25rem);
+        line-height: 1.3;
+      }
+
+      .lead {
+        margin: 0 0 22px;
+        color: #cbd5e1;
+        font-size: 1rem;
+      }
+
+      .cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 10px 18px;
+        border-radius: 12px;
+        font-weight: 600;
+        font-size: 0.95rem;
+        text-decoration: none;
+        transition: opacity 0.15s ease;
+      }
+
+      .btn-primary {
+        background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+        color: #ffffff;
+      }
+
+      .btn-secondary {
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+
+      .btn:hover,
+      .btn:focus-visible {
+        opacity: 0.92;
+      }
+
+      .note {
+        margin-top: 14px;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+        margin-top: 28px;
+      }
+
+      .card {
+        background: var(--surface-soft);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 20px;
+      }
+
+      .card h2 {
+        margin: 0 0 8px;
+        font-size: 1.05rem;
+        color: var(--text);
+      }
+
+      .card p {
+        margin: 0;
+        font-size: 0.92rem;
+        color: #cbd5e1;
+      }
+
+      .section {
+        margin-top: 28px;
+        padding: 22px 24px;
+        border-radius: 14px;
+        background: var(--surface-soft);
+        border: 1px solid var(--border);
+      }
+
+      .section h2 {
+        margin: 0 0 10px;
+        font-size: 1.15rem;
+      }
+
+      .section ul {
+        margin: 8px 0 0;
+        padding-left: 20px;
+        color: #cbd5e1;
+      }
+
+      .section li + li {
+        margin-top: 6px;
+      }
+
+      footer {
+        margin-top: 40px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+
+      .footer-links a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <a class="brand" href="./">
+          <img src="./icon.svg" alt="Smart Closet アイコン" />
+          <span>
+            <span class="brand-title">Smart Closet</span>
+            <span class="brand-sub">Personal Wardrobe &amp; Outfit Decision PWA</span>
+          </span>
+        </a>
+        <nav aria-label="サイトナビゲーション">
+          <a class="nav-link" href="./">ホーム</a>
+          <a class="nav-link" href="./privacy.html">プライバシーポリシー</a>
+          <a class="nav-link" href="https://github.com/tahosook/smart-closet" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </nav>
+      </header>
+
+      <main>
+        <section class="hero">
+          <span class="badge">Smart Closet — Official Application Homepage</span>
+          <h1>毎朝1秒で決まる、パーソナル・スマートクローゼット</h1>
+          <p class="lead">
+            <strong>Smart Closet</strong> は、手持ちのトップス・羽織り・パンツの組み合わせ相性、当日の気温・天気、直近の着用履歴（冷却期間）をもとに、その日の最適なコーディネートを迷わず決めるための個人向け PWA（Progressive Web App）です。
+          </p>
+          <div class="cta-row">
+            <a
+              class="btn btn-primary"
+              href="https://smart-closet-djw.pages.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              アプリを開く（認証済みユーザー専用）
+            </a>
+            <a class="btn btn-secondary" href="./privacy.html">
+              プライバシーポリシーを読む
+            </a>
+          </div>
+          <p class="note">
+            ※ 本番アプリ（<code>smart-closet-djw.pages.dev</code>）は Cloudflare Access（Google OAuth 2.0）で保護されており、許可されたオーナーおよび家族のみアクセスできます。このページはアプリ概要とプライバシーポリシーの公開案内用ページです。
+          </p>
+        </section>
+
+        <section class="grid" aria-label="主な機能">
+          <article class="card">
+            <h2>☀️ 天気・TPO に連動した即決提案</h2>
+            <p>
+              当日の気温に応じた推奨袖丈や「オフィス出社 / 外出」のシーン切替に合わせ、相性の良いトップス・パンツ・羽織りの組み合わせを即座に提案します。
+            </p>
+          </article>
+          <article class="card">
+            <h2>🚫 NG 回避と着用ローテーション</h2>
+            <p>
+              事前に登録した NG ペアや家族からのダメ出し記録を優先的に除外し、前日に着用したパンツは冷却期間として自動で後ろへ回します。
+            </p>
+          </article>
+          <article class="card">
+            <h2>🔒 プライバシー重視・ローカルファースト</h2>
+            <p>
+              普段の判断・着用記録は端末内（<code>localStorage</code> / <code>IndexedDB</code>）で完結し、複数端末間の同期や写真保管もユーザー自身が管理する Google スプレッドシート / Google ドライブ上で運用します。
+            </p>
+          </article>
+        </section>
+
+        <section class="section">
+          <h2>Google OAuth 2.0 認証の利用について</h2>
+          <p>
+            Smart Closet の本番環境では、不正アクセスを防止するため Cloudflare Zero Trust（Cloudflare Access）のログイン基盤として Google OAuth 2.0 を利用しています。
+          </p>
+          <ul>
+            <li>認証時に確認される情報は、許可された利用者であることを判定するためのメールアドレス等の基本識別情報に限られます。</li>
+            <li>収集・利用される情報の詳細は <a href="./privacy.html">プライバシーポリシー（Privacy Policy）</a> をご確認ください。</li>
+            <li>ソースコードおよび構成ドキュメントは <a href="https://github.com/tahosook/smart-closet" target="_blank" rel="noopener noreferrer">tahosook/smart-closet (GitHub)</a> にて公開しています。</li>
+          </ul>
+        </section>
+      </main>
+
+      <footer>
+        <span>© 2026 Smart Closet (tahosook/smart-closet)</span>
+        <div class="footer-links">
+          <a href="./">ホーム (Home)</a>
+          <a href="./privacy.html">プライバシーポリシー (Privacy Policy)</a>
+          <a href="https://github.com/tahosook/smart-closet/issues" target="_blank" rel="noopener noreferrer">
+            お問い合わせ (GitHub Issues)
+          </a>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
