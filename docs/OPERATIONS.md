@@ -66,6 +66,7 @@ flowchart TD
   - ビルドコマンド: `npm run build`
   - 出力ディレクトリ: `dist`
   - フレームワークプリセット: `None` (Vite)
+  - PWA 更新配信設定: `public/_headers` で `/`, `/index.html`, `/sw.js`, `/workbox-*.js`, `/manifest.webmanifest` に `Cache-Control: no-cache, no-store, must-revalidate` を指定し、`vite.config.ts` の `navigateFallbackDenylist` に `/^\/api\//` と `/^\/cdn-cgi\//` を設定（Cloudflare Access 認証コールバック横取り防止）。アプリ側（`src/utils/pwaUpdate.ts`）は復帰時・60分ごとに更新確認を行い、新版有効化時に自動リロードする。
 - **ビルド環境変数 (Production / Preview 共通):**
   - `NODE_VERSION`: `20`
   - `VITE_BASE_PATH`: `/`

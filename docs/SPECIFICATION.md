@@ -22,6 +22,10 @@
   - マスターデータは `src/data/closet.json`（Git管理）。
   - 日常の状態変化（着用履歴、緊急の奥様NGペア登録、インポートされたカスタムデータ）は `localStorage` に保存され、起動時にマージして表示される。
   - `localStorage` に登録された奥様NGペア（`wifeNgPairs`）および着用履歴（`wearHistory`）は、服データ（`items`）と合わせてバックアップJSON（`ClosetBackupData`）として1クリックでエクスポート（ダウンロードおよびクリップボードコピー）でき、同JSONからの復元（旧形式後方互換あり）にも対応。
+- **PWA Service Worker 自動更新（完全自動リロード）:**
+  - `src/utils/pwaUpdate.ts`（および純粋スケジュール判定 `src/utils/pwaUpdateScheduler.ts`）が `virtual:pwa-register`（`immediate: true`）で Service Worker を登録し、起動時・画面復帰時（`visibilitychange` / `pageshow` / `online`）・定期間隔（60分ごと、60秒スロットル付き）に `registration.update()` を非同期実行する。
+  - 新しい Service Worker が有効化された場合は更新時のみ自動でページを 1 回リロードし、iPad 等でタブやホーム画面 PWA を開いたままにしても古い版が残らないようにする（オフライン・認証切れ時は失敗を握りつぶし 0ms 起動を妨げない）。
+  - `public/_headers` で `/sw.js`・`/index.html`・`/manifest.webmanifest` 等の HTTP キャッシュを抑止し、Workbox `navigateFallbackDenylist` から `/api/` と `/cdn-cgi/` を除外する。
 
 ---
 
