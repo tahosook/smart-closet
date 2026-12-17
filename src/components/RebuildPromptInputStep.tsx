@@ -103,7 +103,7 @@ export const RebuildPromptInputStep: React.FC<RebuildPromptInputStepProps> = ({
               type="button"
               onClick={onGenerateContactSheets}
               disabled={isGeneratingSheets}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-500 disabled:opacity-50 transition-colors shadow-sm flex items-center justify-center gap-1.5 min-h-[44px]"
+              className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-500 disabled:opacity-50 transition-colors shadow-xs flex items-center justify-center gap-1.5 min-h-[44px]"
             >
               {isGeneratingSheets ? (
                 <>
@@ -149,7 +149,7 @@ export const RebuildPromptInputStep: React.FC<RebuildPromptInputStepProps> = ({
                   <img
                     src={sheet.dataUrl}
                     alt={`Sheet ${sheet.sheetIndex}`}
-                    className="w-full aspect-[3/4] object-contain rounded bg-slate-950 border border-slate-800"
+                    className="w-full aspect-[3/4] object-contain rounded-sm bg-slate-950 border border-slate-800"
                   />
                   <div className="text-[11px] font-bold text-slate-200">
                     シート {sheet.sheetIndex} / {sheet.totalSheets}
@@ -162,7 +162,7 @@ export const RebuildPromptInputStep: React.FC<RebuildPromptInputStepProps> = ({
                         `smart-closet-contact-sheet-${sheet.sheetIndex}.jpg`
                       )
                     }
-                    className="w-full py-2 px-2 bg-slate-800 border border-slate-600 text-slate-200 rounded text-xs font-medium hover:bg-slate-700 flex items-center justify-center gap-1 min-h-[44px]"
+                    className="w-full py-2 px-2 bg-slate-800 border border-slate-600 text-slate-200 rounded-sm text-xs font-medium hover:bg-slate-700 flex items-center justify-center gap-1 min-h-[44px]"
                   >
                     <Download className="w-3.5 h-3.5" />
                     保存
@@ -212,7 +212,7 @@ export const RebuildPromptInputStep: React.FC<RebuildPromptInputStepProps> = ({
             readOnly
             value={generatedPrompt}
             rows={6}
-            className="w-full text-xs font-mono bg-slate-950 p-3 rounded-lg border border-slate-700 text-slate-200 resize-none outline-none focus:ring-1 focus:ring-indigo-500"
+            className="w-full text-xs font-mono bg-slate-950 p-3 rounded-lg border border-slate-700 text-slate-200 resize-none outline-hidden focus:ring-1 focus:ring-indigo-500"
           />
         </div>
       </div>
@@ -251,7 +251,7 @@ export const RebuildPromptInputStep: React.FC<RebuildPromptInputStepProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full sm:w-auto px-4 py-2 bg-slate-800 border border-indigo-500/50 hover:border-indigo-400 text-indigo-300 hover:text-indigo-200 rounded-lg text-xs font-bold transition-colors shadow-sm flex items-center justify-center gap-1.5 min-h-[44px]"
+                className="w-full sm:w-auto px-4 py-2 bg-slate-800 border border-indigo-500/50 hover:border-indigo-400 text-indigo-300 hover:text-indigo-200 rounded-lg text-xs font-bold transition-colors shadow-xs flex items-center justify-center gap-1.5 min-h-[44px]"
               >
                 <FileText className="w-4 h-4" />
                 ファイルを選択
@@ -280,7 +280,7 @@ export const RebuildPromptInputStep: React.FC<RebuildPromptInputStepProps> = ({
                 : `{\n  "rebuildItems": [\n    { "id": "S1", "name": "...", "color": "濃紺", ... }\n  ]\n}`
             }
             rows={6}
-            className="w-full text-xs font-mono p-3 rounded-lg border border-slate-700 bg-slate-950 text-slate-100 placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full text-xs font-mono p-3 rounded-lg border border-slate-700 bg-slate-950 text-slate-100 placeholder:text-slate-500 outline-hidden focus:ring-2 focus:ring-indigo-500"
           />
         </div>
 
@@ -299,7 +299,7 @@ export const RebuildPromptInputStep: React.FC<RebuildPromptInputStepProps> = ({
             type="button"
             onClick={onParseRebuildJson}
             disabled={!rebuildJsonInput.trim()}
-            className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-500 disabled:opacity-50 transition-colors shadow-sm flex items-center gap-2 min-h-[44px]"
+            className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-500 disabled:opacity-50 transition-colors shadow-xs flex items-center gap-2 min-h-[44px]"
           >
             <span>JSONを検証して差分プレビューへ進む</span>
             <ArrowRight className="w-4 h-4" />

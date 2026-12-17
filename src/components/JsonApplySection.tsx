@@ -135,12 +135,12 @@ export const JsonApplySection: React.FC<JsonApplySectionProps> = ({
               : `{\n  "id": "${nextShirtId} または ${nextPantsId}",\n  "category": "shirt または pants",\n  "color": "濃紺",\n  "name": "...",\n  "measurements": { ... },\n  "cropBox": { ... },\n  ...\n}`
           }
           rows={5}
-          className="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500"
+          className="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-slate-200 placeholder-slate-600 focus:outline-hidden focus:border-blue-500"
         />
 
         {jsonParseWarning && (
           <div className="p-2.5 bg-rose-950/70 border border-rose-800/80 rounded-xl flex items-start gap-2 text-xs text-rose-300">
-            <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400 mt-0.5" />
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
             <span className="leading-relaxed">{jsonParseWarning}</span>
           </div>
         )}
@@ -211,9 +211,9 @@ export const JsonApplySection: React.FC<JsonApplySectionProps> = ({
             }`}
           >
             {importStatus.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
             ) : (
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <AlertCircle className="w-4 h-4 shrink-0" />
             )}
             <span>{importStatus.message}</span>
           </div>

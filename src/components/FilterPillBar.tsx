@@ -53,7 +53,7 @@ export function FilterPillBar<T extends string = string>({
             onClick={() => onSelect(opt.id)}
             className={`min-h-[44px] flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all ${
               isSelected
-                ? 'bg-blue-600 text-white shadow-sm'
+                ? 'bg-blue-600 text-white shadow-xs'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >

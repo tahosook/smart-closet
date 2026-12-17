@@ -157,7 +157,7 @@ export const GarmentDraftEditor: React.FC<GarmentDraftEditorProps> = ({
 
         {showCategorySwitchedNotice && (
           <div className="mt-2.5 p-2.5 bg-amber-950/60 border border-amber-800/80 rounded-xl flex items-start gap-2 text-xs text-amber-300">
-            <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-400 mt-0.5" />
+            <AlertCircle className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
             <span>
               ⚠️ 種別を変更したため、相性リスト（出社◎・リモート○・NG）は未設定（0件）になりました。再度 Gemini に相談するか、このまま追加して後から編集してください。
             </span>
@@ -218,7 +218,7 @@ export const GarmentDraftEditor: React.FC<GarmentDraftEditorProps> = ({
         {(!draft.color || !colorValid) && (
           <div className="mb-2 p-2 bg-amber-950/60 border border-amber-800/70 rounded-xl flex items-center gap-2 text-xs text-amber-300">
             <AlertCircle
-              className={`${isSingle ? 'w-4 h-4' : 'w-3.5 h-3.5'} flex-shrink-0 text-amber-400`}
+              className={`${isSingle ? 'w-4 h-4' : 'w-3.5 h-3.5'} shrink-0 text-amber-400`}
             />
             <span>
               ⚠️ 色：未確定{draft.color ? `（目安：${draft.color}）` : ''} —{' '}
@@ -251,7 +251,7 @@ export const GarmentDraftEditor: React.FC<GarmentDraftEditorProps> = ({
                 <span
                   className={`${
                     isSingle ? 'w-3.5 h-3.5' : 'w-3 h-3'
-                  } rounded-full flex-shrink-0 shadow-inner`}
+                  } rounded-full shrink-0 shadow-inner`}
                   style={{
                     backgroundColor: chipStyle.fill,
                     border: `1.5px solid ${chipStyle.stroke}`,
@@ -309,7 +309,7 @@ export const GarmentDraftEditor: React.FC<GarmentDraftEditorProps> = ({
                     placeholder="未設定"
                     className={`w-full min-h-[44px] ${
                       isSingle ? 'p-2.5 pr-8' : 'p-2 pr-7'
-                    } rounded-xl ${inputBg} border text-xs text-white focus:outline-none focus:border-blue-500 font-mono ${
+                    } rounded-xl ${inputBg} border text-xs text-white focus:outline-hidden focus:border-blue-500 font-mono ${
                       isOutOfRange ? 'border-amber-500/80 text-amber-200' : 'border-slate-700'
                     }`}
                   />
@@ -350,7 +350,7 @@ export const GarmentDraftEditor: React.FC<GarmentDraftEditorProps> = ({
               <span
                 className={`${
                   isSingle ? 'text-[10px]' : 'text-[9px]'
-                } text-emerald-400 bg-emerald-950/80 border border-emerald-800/80 px-1.5 py-0.5 rounded font-mono`}
+                } text-emerald-400 bg-emerald-950/80 border border-emerald-800/80 px-1.5 py-0.5 rounded-sm font-mono`}
               >
                 服領域座標あり
               </span>
@@ -358,7 +358,7 @@ export const GarmentDraftEditor: React.FC<GarmentDraftEditorProps> = ({
               <span
                 className={`${
                   isSingle ? 'text-[10px] bg-slate-900' : 'text-[9px] bg-slate-950'
-                } text-slate-400 border border-slate-800 px-1.5 py-0.5 rounded font-mono`}
+                } text-slate-400 border border-slate-800 px-1.5 py-0.5 rounded-sm font-mono`}
               >
                 {isSingle ? '全体配置フォールバック' : '全体配置'}
               </span>
@@ -376,7 +376,7 @@ export const GarmentDraftEditor: React.FC<GarmentDraftEditorProps> = ({
               type="checkbox"
               checked={applySmartCrop}
               onChange={(e) => onToggleSmartCrop(e.target.checked)}
-              className={`w-4 h-4 rounded text-blue-600 focus:ring-blue-500 ${
+              className={`w-4 h-4 rounded-sm text-blue-600 focus:ring-3 focus:ring-blue-500 ${
                 isSingle ? 'bg-slate-950' : 'bg-slate-900'
               } border-slate-700`}
             />
@@ -398,7 +398,7 @@ export const GarmentDraftEditor: React.FC<GarmentDraftEditorProps> = ({
             <div
               className={`${
                 isSingle ? 'w-20 h-28 rounded-xl shadow-inner' : 'w-16 h-[88px] rounded-lg'
-              } overflow-hidden bg-slate-950 border border-slate-700 flex-shrink-0 relative`}
+              } overflow-hidden bg-slate-950 border border-slate-700 shrink-0 relative`}
             >
               {normalizedPreviewUrl ? (
                 <img
@@ -441,7 +441,7 @@ export const GarmentDraftEditor: React.FC<GarmentDraftEditorProps> = ({
           type="text"
           value={draft.name || ''}
           onChange={(e) => onUpdateField('name', e.target.value)}
-          className={`w-full min-h-[44px] p-2.5 rounded-xl ${inputBg} border border-slate-700 text-xs text-white focus:outline-none focus:border-blue-500`}
+          className={`w-full min-h-[44px] p-2.5 rounded-xl ${inputBg} border border-slate-700 text-xs text-white focus:outline-hidden focus:border-blue-500`}
         />
       </div>
 
@@ -525,7 +525,7 @@ export const GarmentDraftEditor: React.FC<GarmentDraftEditorProps> = ({
           type="text"
           value={draft.notes || ''}
           onChange={(e) => onUpdateField('notes', e.target.value)}
-          className={`w-full min-h-[44px] p-2.5 rounded-xl ${inputBg} border border-slate-700 text-xs text-white focus:outline-none focus:border-blue-500`}
+          className={`w-full min-h-[44px] p-2.5 rounded-xl ${inputBg} border border-slate-700 text-xs text-white focus:outline-hidden focus:border-blue-500`}
         />
       </div>
 
@@ -541,21 +541,21 @@ export const GarmentDraftEditor: React.FC<GarmentDraftEditorProps> = ({
         <div className={`flex flex-wrap ${isSingle ? 'gap-2 text-xs' : 'gap-1.5 text-[11px]'}`}>
           <span
             className={`${
-              isSingle ? 'px-2.5 py-1 rounded-lg' : 'px-2 py-0.5 rounded'
+              isSingle ? 'px-2.5 py-1 rounded-lg' : 'px-2 py-0.5 rounded-sm'
             } bg-blue-950/80 text-blue-300 border border-blue-800`}
           >
             出社おすすめ: <strong>{draft.officeRecommendIds?.length ?? 0}着</strong>
           </span>
           <span
             className={`${
-              isSingle ? 'px-2.5 py-1 rounded-lg' : 'px-2 py-0.5 rounded'
+              isSingle ? 'px-2.5 py-1 rounded-lg' : 'px-2 py-0.5 rounded-sm'
             } bg-emerald-950/80 text-emerald-300 border border-emerald-800`}
           >
             リモートおすすめ: <strong>{draft.remoteRecommendIds?.length ?? 0}着</strong>
           </span>
           <span
             className={`${
-              isSingle ? 'px-2.5 py-1 rounded-lg' : 'px-2 py-0.5 rounded'
+              isSingle ? 'px-2.5 py-1 rounded-lg' : 'px-2 py-0.5 rounded-sm'
             } bg-rose-950/80 text-rose-300 border border-rose-800`}
           >
             NG: <strong>{draft.ngIds?.length ?? 0}着</strong>

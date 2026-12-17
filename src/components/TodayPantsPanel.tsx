@@ -124,14 +124,14 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
     return (
       <div className="mt-2.5 pt-2 border-t border-slate-700/60 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0 text-xs">
-          <span className="flex-shrink-0">🧥</span>
+          <span className="shrink-0">🧥</span>
           {todayOuterwear ? (
             <span className="font-semibold text-amber-200 truncate">{todayOuterwear.name}</span>
           ) : (
             <span className="text-slate-400 truncate">羽織り：なし</span>
           )}
         </div>
-        <div className="flex items-center gap-1.5 flex-shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onOpenOuterwearPicker}
@@ -181,9 +181,9 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
 
         {/* Selected Context Capsule with Mobile Quick Return */}
         {contextItem && (
-        <div className="p-2.5 bg-slate-800/80 border border-slate-700/80 rounded-xl flex items-center justify-between gap-3 shadow-sm">
+        <div className="p-2.5 bg-slate-800/80 border border-slate-700/80 rounded-xl flex items-center justify-between gap-3 shadow-xs">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-slate-900 border border-slate-700/60">
+            <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 bg-slate-900 border border-slate-700/60">
               <ItemImage
                 item={contextItem}
                 showBadge={false}
@@ -202,12 +202,12 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                 </span>
                 <div className="text-xs font-bold text-white truncate">{contextItem.name}</div>
                 {contextItem.isOuterwear && (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
+                  <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
                     🧥 羽織り
                   </span>
                 )}
                 {contextItem.color && (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-medium text-slate-300 bg-slate-900 border border-slate-700">
+                  <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-medium text-slate-300 bg-slate-900 border border-slate-700">
                     🎨 {contextItem.color}
                   </span>
                 )}
@@ -219,7 +219,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
           <button
             type="button"
             onClick={onScrollToShirts}
-            className="lg:hidden flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-3 py-2 -my-1 rounded-lg bg-blue-950/70 hover:bg-blue-900 border border-blue-700/50 text-[11px] font-bold text-blue-300 flex-shrink-0 transition-colors active:scale-95 shadow"
+            className="lg:hidden flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-3 py-2 -my-1 rounded-lg bg-blue-950/70 hover:bg-blue-900 border border-blue-700/50 text-[11px] font-bold text-blue-300 shrink-0 transition-colors active:scale-95 shadow-sm"
             title={isOuterwearMode ? '羽織り一覧へ戻る' : 'トップス一覧へ戻る'}
           >
             <ArrowUp className="w-3.5 h-3.5" />
@@ -233,7 +233,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
           <div className="p-3 rounded-2xl bg-slate-900/70 border border-slate-700/80 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-blue-300">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 <span>この羽織りに合うトップス（1枚もの）</span>
               </div>
               <span className="text-[10px] text-slate-400">
@@ -357,7 +357,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                     className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-900/80 hover:bg-slate-900 border border-rose-900/40 text-[11px] font-semibold text-rose-300 flex items-center justify-between transition-colors"
                   >
                     <div className="flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
+                      <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                       <span>
                         🚫 この羽織りとNGのトップス（{outerwearTopSelection.ngTops.length}着）
                       </span>
@@ -379,7 +379,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                             className="p-2.5 rounded-xl bg-slate-950/70 border border-rose-900/40 space-y-2"
                           >
                             <div className="flex items-start gap-2.5">
-                              <div className="w-10 h-12 rounded-lg overflow-hidden bg-slate-900 border border-slate-800 flex-shrink-0">
+                              <div className="w-10 h-12 rounded-lg overflow-hidden bg-slate-900 border border-slate-800 shrink-0">
                                 <ItemImage
                                   item={top}
                                   showBadge={false}
@@ -396,7 +396,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                                     {top.name}
                                   </span>
                                   <span
-                                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                                    className={`px-1.5 py-0.5 rounded-sm text-[9px] font-bold border ${
                                       isWifeNg
                                         ? isSelfNg
                                           ? 'bg-amber-900/70 text-amber-200 border-amber-700/60'
@@ -419,7 +419,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                                   onClick={() => outerwearTopSelection.onRemoveOuterTopWifeNg?.(top)}
                                   className="min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1 transition-colors"
                                 >
-                                  <Undo2 className="w-3.5 h-3.5 flex-shrink-0" />
+                                  <Undo2 className="w-3.5 h-3.5 shrink-0" />
                                   <span>{isSelfNg ? '実績NGを解除する' : '奥様NGを解除する'}</span>
                                 </button>
                               </div>
@@ -477,7 +477,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                       onClick={() =>
                         onZoomPair({ shirt: selectedShirt, pants: p, outerwear: previewOuterwear })
                       }
-                      className="w-36 h-52 sm:w-44 sm:h-60 flex-shrink-0 rounded-2xl overflow-hidden bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 border border-slate-700/80 shadow-inner relative group cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                      className="w-36 h-52 sm:w-44 sm:h-60 shrink-0 rounded-2xl overflow-hidden bg-linear-to-b from-slate-900 via-slate-950 to-slate-900 border border-slate-700/80 shadow-inner relative group cursor-pointer text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400"
                       title="タップして上下拡大プレビュー"
                       aria-label={`${selectedShirt.name} × ${p.name} の上下拡大プレビュー`}
                     >
@@ -522,7 +522,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                         <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
                           <span
                             className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                              rankColors[rec.rank - 1] || 'bg-slate-700 text-slate-300'
+                              rankColors[rec.rank - 1] || 'bg-slate-700 text-slate-300 border-slate-600'
                             }`}
                           >
                             {rankLabels[rec.rank - 1] || `第${rec.rank}候補`}
@@ -534,18 +534,18 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                             </span>
                           )}
 
-                          <span className="px-1.5 py-0.5 rounded text-[9px] text-slate-400 bg-slate-900 border border-slate-700">
+                          <span className="px-1.5 py-0.5 rounded-sm text-[9px] text-slate-400 bg-slate-900 border border-slate-700">
                             ドレス度 {p.dressScore}
                           </span>
 
                           {p.color && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-medium text-slate-300 bg-slate-900 border border-slate-700">
+                            <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-medium text-slate-300 bg-slate-900 border border-slate-700">
                               🎨 {p.color}
                             </span>
                           )}
 
                           {pantsMeasurements && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] text-slate-400 bg-slate-900 border border-slate-700">
+                            <span className="px-1.5 py-0.5 rounded-sm text-[9px] text-slate-400 bg-slate-900 border border-slate-700">
                               📏 {pantsMeasurements}
                             </span>
                           )}
@@ -627,7 +627,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                         onClick={() =>
                           onZoomPair({ shirt: selectedShirt, pants: p, outerwear: previewOuterwear })
                         }
-                        className="aspect-[3/4] w-full rounded-xl overflow-hidden bg-slate-950 mb-2 border border-slate-700/40 cursor-pointer block relative group focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                        className="aspect-[3/4] w-full rounded-xl overflow-hidden bg-slate-950 mb-2 border border-slate-700/40 cursor-pointer block relative group focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400"
                         title="タップして拡大プレビュー"
                         aria-label={`${selectedShirt.name} × ${p.name} の上下拡大プレビュー`}
                       >
@@ -642,14 +642,14 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                       </button>
                       <div className="min-w-0">
                         {rec.isYesterdayWorn && (
-                          <span className="text-[9px] text-rose-300 bg-rose-950 px-1 py-0.5 rounded block mb-1 truncate">
+                          <span className="text-[9px] text-rose-300 bg-rose-950 px-1 py-0.5 rounded-sm block mb-1 truncate">
                             ⚠️ 昨日着用（冷却中）
                           </span>
                         )}
                         <div className="flex items-center justify-between gap-1 mb-0.5">
                           <div className="text-xs font-bold text-white truncate">{p.name}</div>
                           {p.color && (
-                            <span className="text-[9px] text-slate-300 flex-shrink-0">
+                            <span className="text-[9px] text-slate-300 shrink-0">
                               🎨 {p.color}
                             </span>
                           )}
@@ -695,10 +695,10 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
             className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-slate-900/80 hover:bg-slate-900 border border-rose-900/40 text-xs font-semibold text-rose-300 flex items-center justify-between transition-colors"
           >
             <div className="flex items-center gap-1.5 flex-wrap">
-              <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
               <span>🚫 このトップスのNGパンツ（{ngList.length}本）</span>
               {isSelectedPantsInNg && (
-                <span className="text-[10px] bg-emerald-950/90 text-emerald-300 border border-emerald-700/60 px-1.5 py-0.5 rounded font-bold">
+                <span className="text-[10px] bg-emerald-950/90 text-emerald-300 border border-emerald-700/60 px-1.5 py-0.5 rounded-sm font-bold">
                   本日着用中あり
                 </span>
               )}
@@ -741,7 +741,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                               outerwear: previewOuterwear,
                             })
                           }
-                          className="w-12 h-16 rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0 cursor-pointer group relative focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                          className="w-12 h-16 rounded-lg overflow-hidden bg-slate-950 border border-slate-800 shrink-0 cursor-pointer group relative focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400"
                           title="タップして上下拡大プレビュー・着用"
                           aria-label={`${selectedShirt.name} × ${p.name} の上下拡大プレビュー・着用`}
                         >
@@ -751,7 +751,7 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                             className="w-full h-full pointer-events-none"
                             imgClassName="object-contain transition-transform group-hover:scale-105"
                           />
-                          <span className="flex items-center justify-center absolute bottom-1 right-1 p-0.5 rounded bg-slate-900/80 text-slate-400 pointer-events-none">
+                          <span className="flex items-center justify-center absolute bottom-1 right-1 p-0.5 rounded-sm bg-slate-900/80 text-slate-400 pointer-events-none">
                             <Maximize2 className="w-2.5 h-2.5" />
                           </span>
                         </button>
@@ -763,32 +763,32 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                             <span className="text-xs font-bold text-slate-200 truncate">{p.name}</span>
                             {isWifeNg ? (
                               isSelfExperienceNgReason(reason) ? (
-                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-900/70 text-amber-200 border border-amber-700/60">
+                                <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold bg-amber-900/70 text-amber-200 border border-amber-700/60">
                                   ⚠️ 実績NG
                                 </span>
                               ) : (
-                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-900/80 text-rose-200 border border-rose-700/60">
+                                <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold bg-rose-900/80 text-rose-200 border border-rose-700/60">
                                   🚨 奥様NG
                                 </span>
                               )
                             ) : (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-950/90 text-rose-300 border border-rose-800/60">
+                              <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold bg-rose-950/90 text-rose-300 border border-rose-800/60">
                                 × 絶対NG
                               </span>
                             )}
                             {isTodayChosen && (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-950/90 text-emerald-300 border border-emerald-700/60 flex items-center gap-1">
+                              <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold bg-emerald-950/90 text-emerald-300 border border-emerald-700/60 flex items-center gap-1">
                                 <CheckCircle2 className="w-3 h-3 text-emerald-400" />
                                 本日着用中
                               </span>
                             )}
                             {isYesterdayWorn && (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-950/70 text-rose-300 border border-rose-800/70">
+                              <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold bg-rose-950/70 text-rose-300 border border-rose-800/70">
                                 ⚠️ 昨日着用（冷却中）
                               </span>
                             )}
                             {p.color && (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-medium text-slate-300 bg-slate-900 border border-slate-700">
+                              <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-medium text-slate-300 bg-slate-900 border border-slate-700">
                                 🎨 {p.color}
                               </span>
                             )}
@@ -806,10 +806,10 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                             <button
                               type="button"
                               onClick={() => onRemoveWifeNg(p)}
-                              className="min-h-[44px] min-w-[44px] px-3 py-2 bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 rounded-xl transition-colors flex items-center justify-center gap-1 text-xs font-semibold flex-shrink-0 active:scale-[0.98]"
+                              className="min-h-[44px] min-w-[44px] px-3 py-2 bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 rounded-xl transition-colors flex items-center justify-center gap-1 text-xs font-semibold shrink-0 active:scale-[0.98]"
                               title="🚨 奥様NGを解除する"
                             >
-                              <Undo2 className="w-3.5 h-3.5 flex-shrink-0" />
+                              <Undo2 className="w-3.5 h-3.5 shrink-0" />
                               <span>
                                 {isOuterwearMode
                                   ? '🚨 奥様NGを解除（トップス）'
@@ -821,10 +821,10 @@ export const TodayPantsPanel: React.FC<TodayPantsPanelProps> = ({
                             <button
                               type="button"
                               onClick={() => onRemoveOuterwearWifeNg(p)}
-                              className="min-h-[44px] min-w-[44px] px-3 py-2 bg-slate-800/80 hover:bg-slate-700 text-amber-200 hover:text-white border border-amber-700/60 rounded-xl transition-colors flex items-center justify-center gap-1 text-xs font-semibold flex-shrink-0 active:scale-[0.98]"
+                              className="min-h-[44px] min-w-[44px] px-3 py-2 bg-slate-800/80 hover:bg-slate-700 text-amber-200 hover:text-white border border-amber-700/60 rounded-xl transition-colors flex items-center justify-center gap-1 text-xs font-semibold shrink-0 active:scale-[0.98]"
                               title="🚨 羽織りの奥様NGを解除する"
                             >
-                              <Undo2 className="w-3.5 h-3.5 flex-shrink-0" />
+                              <Undo2 className="w-3.5 h-3.5 shrink-0" />
                               <span>🚨 奥様NGを解除（羽織り）</span>
                             </button>
                           )}

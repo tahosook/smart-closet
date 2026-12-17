@@ -894,7 +894,7 @@ export const AiSyncView: React.FC = () => {
   return (
     <div className="space-y-6 pb-20">
       {/* Header card */}
-      <div className="p-4 bg-gradient-to-r from-blue-950/70 via-slate-900 to-indigo-950/70 border border-blue-800/50 rounded-2xl shadow-xl">
+      <div className="p-4 bg-linear-to-r from-blue-950/70 via-slate-900 to-indigo-950/70 border border-blue-800/50 rounded-2xl shadow-xl">
         <div className="flex items-center gap-2 text-blue-400 font-bold text-sm mb-1">
           <Sparkles className="w-4 h-4 text-blue-400" />
           <span>追加・相談</span>

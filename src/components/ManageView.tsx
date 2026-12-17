@@ -179,7 +179,7 @@ export const ManageView: React.FC = () => {
   return (
     <div className="space-y-6 pb-20">
       {/* ヘッダーカード */}
-      <div className="p-4 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 border border-slate-700/80 rounded-2xl shadow-xl">
+      <div className="p-4 bg-linear-to-r from-slate-900 via-slate-800 to-slate-900 border border-slate-700/80 rounded-2xl shadow-xl">
         <div className="flex items-center gap-2 text-indigo-400 font-bold text-sm mb-1">
           <FolderSync className="w-4 h-4 text-indigo-400" />
           <span>クローゼット管理・整理・旅行 (Wardrobe Management)</span>
@@ -236,13 +236,13 @@ export const ManageView: React.FC = () => {
                   className="p-3 bg-slate-900/90 border border-slate-800 rounded-2xl flex items-center justify-between gap-3 shadow-md"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-14 h-[72px] rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0">
+                    <div className="w-14 h-[72px] rounded-xl overflow-hidden bg-slate-950 border border-slate-800 shrink-0">
                       <ItemImage item={item} showBadge={false} className="w-full h-full" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold font-mono ${
+                          className={`px-1.5 py-0.5 rounded-sm text-[10px] font-bold font-mono ${
                             item.category === 'shirt'
                               ? 'bg-blue-950/80 text-blue-300 border border-blue-800/60'
                               : 'bg-emerald-950/80 text-emerald-300 border border-emerald-800/60'
@@ -252,12 +252,12 @@ export const ManageView: React.FC = () => {
                         </span>
                         <span className="text-xs font-bold text-white truncate">{item.name}</span>
                         {item.category === 'shirt' && item.isOuterwear && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
+                          <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
                             🧥 羽織り
                           </span>
                         )}
                         {item.color && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-medium text-slate-300 bg-slate-950 border border-slate-800">
+                          <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-medium text-slate-300 bg-slate-950 border border-slate-800">
                             🎨 {item.color}
                           </span>
                         )}
@@ -270,7 +270,7 @@ export const ManageView: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                  <div className="flex flex-col gap-1.5 flex-shrink-0">
+                  <div className="flex flex-col gap-1.5 shrink-0">
                     <ArchiveToggleButton
                       item={item}
                       onArchive={(it) => archiveItem(it.id)}
@@ -318,17 +318,17 @@ export const ManageView: React.FC = () => {
                       className="p-2.5 bg-slate-900/80 border border-slate-800 rounded-xl flex items-center justify-between gap-2.5"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-10 h-[52px] rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0">
+                        <div className="w-10 h-[52px] rounded-lg overflow-hidden bg-slate-950 border border-slate-800 shrink-0">
                           <ItemImage item={item} showBadge={false} className="w-full h-full" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold font-mono bg-blue-950/80 text-blue-300 border border-blue-800/60">
+                            <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold font-mono bg-blue-950/80 text-blue-300 border border-blue-800/60">
                               {item.id}
                             </span>
                             <span className="text-xs font-bold text-slate-200 truncate">{item.name}</span>
                             {item.isOuterwear && (
-                              <span className="px-1.5 py-0.5 rounded text-[8px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
+                              <span className="px-1.5 py-0.5 rounded-sm text-[8px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
                                 🧥 羽織り
                               </span>
                             )}
@@ -338,7 +338,7 @@ export const ManageView: React.FC = () => {
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 flex-shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <OuterwearToggleButton
                           item={item}
                           onToggle={(it) => toggleShirtOuterwear(it.id, !it.isOuterwear)}
@@ -368,12 +368,12 @@ export const ManageView: React.FC = () => {
                       className="p-2.5 bg-slate-900/80 border border-slate-800 rounded-xl flex items-center justify-between gap-2.5"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-10 h-[52px] rounded-lg overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0">
+                        <div className="w-10 h-[52px] rounded-lg overflow-hidden bg-slate-950 border border-slate-800 shrink-0">
                           <ItemImage item={item} showBadge={false} className="w-full h-full" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold font-mono bg-emerald-950/80 text-emerald-300 border border-emerald-800/60">
+                            <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold font-mono bg-emerald-950/80 text-emerald-300 border border-emerald-800/60">
                               {item.id}
                             </span>
                             <span className="text-xs font-bold text-slate-200 truncate">{item.name}</span>
@@ -434,7 +434,7 @@ export const ManageView: React.FC = () => {
                   <Zap className="w-4 h-4 text-amber-400" />
                   <span>⚡ クイック見直し</span>
                 </span>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-800/60 font-medium">
+                <span className="text-[10px] px-2 py-0.5 rounded-sm bg-amber-950/80 text-amber-300 border border-amber-800/60 font-medium">
                   写真不要・約1分
                 </span>
               </div>
@@ -463,7 +463,7 @@ export const ManageView: React.FC = () => {
                   <Layers className="w-4 h-4 text-indigo-400" />
                   <span>📸 フル見直し ＆ 重複統合</span>
                 </span>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-950/80 text-indigo-300 border border-indigo-800/60 font-medium">
+                <span className="text-[10px] px-2 py-0.5 rounded-sm bg-indigo-950/80 text-indigo-300 border border-indigo-800/60 font-medium">
                   写真を正本
                 </span>
               </div>
@@ -577,7 +577,7 @@ export const ManageView: React.FC = () => {
                   onChange={(e) => setBackupJsonInput(e.target.value)}
                   placeholder="またはバックアップJSONテキストをここに貼り付けて復元..."
                   rows={3}
-                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                  className="w-full p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-blue-500"
                 />
 
                 <button

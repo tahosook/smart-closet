@@ -121,14 +121,14 @@ export const ClosetGallerySection: React.FC = () => {
             onClick={() => setIncludeArchived((prev) => !prev)}
             className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-2 transition-all active:scale-[0.98] ${
               includeArchived
-                ? 'bg-amber-950/70 border-amber-700/80 text-amber-300 shadow-sm'
+                ? 'bg-amber-950/70 border-amber-700/80 text-amber-300 shadow-xs'
                 : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-300'
             }`}
           >
             <Archive className="w-4 h-4 text-amber-400" />
             <span>片付けた服も表示</span>
             <span
-              className={`w-4 h-4 rounded flex items-center justify-center text-[10px] ${
+              className={`w-4 h-4 rounded-sm flex items-center justify-center text-[10px] ${
                 includeArchived
                   ? 'bg-amber-500 text-slate-950 font-extrabold'
                   : 'bg-slate-800 text-transparent border border-slate-700'
@@ -160,7 +160,7 @@ export const ClosetGallerySection: React.FC = () => {
                 key={item.id}
                 type="button"
                 onClick={() => setViewerItemId(item.id)}
-                className={`flex flex-col text-left p-1.5 rounded-xl border transition-all relative group cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                className={`flex flex-col text-left p-1.5 rounded-xl border transition-all relative group cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-blue-500 ${
                   isArchived
                     ? 'bg-slate-900/40 border-amber-900/40 opacity-75 hover:opacity-100 hover:border-amber-700/60'
                     : 'bg-slate-900/90 border-slate-800 hover:border-slate-700 hover:bg-slate-800/80 shadow-md'
@@ -178,7 +178,7 @@ export const ClosetGallerySection: React.FC = () => {
 
                   {/* IDバッジ */}
                   <span
-                    className={`absolute top-1 left-1 px-1.5 py-0.5 rounded text-[10px] font-bold font-mono shadow-md ${
+                    className={`absolute top-1 left-1 px-1.5 py-0.5 rounded-sm text-[10px] font-bold font-mono shadow-md ${
                       isShirt
                         ? 'bg-blue-950/90 text-blue-300 border border-blue-800/80'
                         : 'bg-emerald-950/90 text-emerald-300 border border-emerald-800/80'
@@ -189,14 +189,14 @@ export const ClosetGallerySection: React.FC = () => {
 
                   {/* 羽織りバッジ */}
                   {isShirt && item.isOuterwear && (
-                    <span className="absolute top-1 right-1 px-1 py-0.5 rounded text-[9px] font-bold bg-indigo-950/90 text-indigo-300 border border-indigo-700/80 shadow-md">
+                    <span className="absolute top-1 right-1 px-1 py-0.5 rounded-sm text-[9px] font-bold bg-indigo-950/90 text-indigo-300 border border-indigo-700/80 shadow-md">
                       🧥
                     </span>
                   )}
 
                   {/* 片付けた服バッジ */}
                   {isArchived && (
-                    <span className="absolute bottom-1 left-1 right-1 text-center py-0.5 rounded text-[9px] font-bold bg-amber-950/95 text-amber-300 border border-amber-800/80 shadow-md truncate">
+                    <span className="absolute bottom-1 left-1 right-1 text-center py-0.5 rounded-sm text-[9px] font-bold bg-amber-950/95 text-amber-300 border border-amber-800/80 shadow-md truncate">
                       📦 片付けた服
                     </span>
                   )}

@@ -118,7 +118,7 @@ export const RebuildDuplicateStep: React.FC<RebuildDuplicateStepProps> = ({
           <button
             type="button"
             onClick={onNextStep}
-            className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-500 transition-colors shadow-sm min-h-[44px]"
+            className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-500 transition-colors shadow-xs min-h-[44px]"
           >
             <span>Step 2: 写真シート＆分析へ進む</span>
             <ArrowRight className="w-4 h-4" />
@@ -144,7 +144,7 @@ export const RebuildDuplicateStep: React.FC<RebuildDuplicateStepProps> = ({
                   key={group.groupId}
                   className={`border rounded-xl p-4 transition-all ${
                     isIncluded
-                      ? 'border-indigo-500/60 bg-slate-800/80 shadow-sm'
+                      ? 'border-indigo-500/60 bg-slate-800/80 shadow-xs'
                       : 'border-slate-700/60 bg-slate-800/30 opacity-60'
                   }`}
                 >
@@ -154,7 +154,7 @@ export const RebuildDuplicateStep: React.FC<RebuildDuplicateStepProps> = ({
                         type="checkbox"
                         checked={isIncluded}
                         onChange={() => onToggleGroupIncluded(group.groupId)}
-                        className="w-4 h-4 text-indigo-500 rounded accent-indigo-500"
+                        className="w-4 h-4 text-indigo-500 rounded-sm accent-indigo-500"
                       />
                       <span>グループ: {group.itemIds.join(', ')}</span>
                     </label>
@@ -185,7 +185,7 @@ export const RebuildDuplicateStep: React.FC<RebuildDuplicateStepProps> = ({
                             onChange={() => onSurvivorChange(group.groupId, itemId)}
                             className="w-4 h-4 text-indigo-500 accent-indigo-500"
                           />
-                          <div className="w-14 h-[72px] shrink-0 rounded overflow-hidden bg-slate-950 border border-slate-700">
+                          <div className="w-14 h-[72px] shrink-0 rounded-sm overflow-hidden bg-slate-950 border border-slate-700">
                             <ItemImage
                               item={
                                 item || {
@@ -210,11 +210,11 @@ export const RebuildDuplicateStep: React.FC<RebuildDuplicateStepProps> = ({
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="font-bold text-sm text-white">[{itemId}]</span>
                               {isSurvivor ? (
-                                <span className="text-[10px] px-1.5 py-0.5 bg-indigo-600 text-white rounded font-bold">
+                                <span className="text-[10px] px-1.5 py-0.5 bg-indigo-600 text-white rounded-sm font-bold">
                                   残す（主）
                                 </span>
                               ) : (
-                                <span className="text-[10px] px-1.5 py-0.5 bg-slate-700 text-slate-200 rounded">
+                                <span className="text-[10px] px-1.5 py-0.5 bg-slate-700 text-slate-200 rounded-sm">
                                   統合・削除
                                 </span>
                               )}
@@ -270,7 +270,7 @@ export const RebuildDuplicateStep: React.FC<RebuildDuplicateStepProps> = ({
                 type="checkbox"
                 checked={deleteImagesOnGas}
                 onChange={(e) => onChangeDeleteImagesOnGas(e.target.checked)}
-                className="w-4 h-4 text-indigo-500 rounded accent-indigo-500"
+                className="w-4 h-4 text-indigo-500 rounded-sm accent-indigo-500"
               />
               <span>Google ドライブ上の不要写真もゴミ箱へ移動する（推奨）</span>
             </label>
@@ -280,7 +280,7 @@ export const RebuildDuplicateStep: React.FC<RebuildDuplicateStepProps> = ({
                 type="button"
                 onClick={onExecuteMerge}
                 disabled={isMerging || mergePreview.totalRemovedCount === 0}
-                className="px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-500 disabled:opacity-50 transition-colors shadow-sm flex items-center justify-center gap-2 min-h-[44px]"
+                className="px-5 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-500 disabled:opacity-50 transition-colors shadow-xs flex items-center justify-center gap-2 min-h-[44px]"
               >
                 {isMerging ? (
                   <>

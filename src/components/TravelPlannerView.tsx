@@ -144,7 +144,7 @@ export const TravelPlannerView: React.FC = () => {
   if (shirts.length === 0 || pants.length === 0) {
     return (
       <div className="space-y-4">
-        <div className="p-4 bg-gradient-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-slate-700/80 rounded-2xl shadow-xl">
+        <div className="p-4 bg-linear-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-slate-700/80 rounded-2xl shadow-xl">
           <div className="flex items-center gap-2 text-indigo-400 font-bold text-sm mb-1">
             <Luggage className="w-4 h-4 text-indigo-400" />
             <span>旅行パッキング (Travel Planner)</span>
@@ -166,7 +166,7 @@ export const TravelPlannerView: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="p-4 bg-gradient-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-slate-700/80 rounded-2xl shadow-xl">
+      <div className="p-4 bg-linear-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-slate-700/80 rounded-2xl shadow-xl">
         <div className="flex items-center gap-2 text-indigo-400 font-bold text-sm mb-1">
           <Luggage className="w-4 h-4 text-indigo-400" />
           <span>旅行パッキング (Travel Planner)</span>
@@ -262,7 +262,7 @@ export const TravelPlannerView: React.FC = () => {
             <div className="space-y-2">
               {plan.bottoms.map((b, idx) => (
                 <div key={b.id} className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg overflow-hidden bg-slate-800 flex-shrink-0">
+                  <div className="w-8 h-8 rounded-lg overflow-hidden bg-slate-800 shrink-0">
                     <ItemImage item={b} showBadge={false} className="w-full h-full" />
                   </div>
                   <div className="min-w-0">
@@ -320,7 +320,7 @@ export const TravelPlannerView: React.FC = () => {
               <div className="grid grid-cols-2 gap-3 items-center">
                 {/* Shirt */}
                 <div className="p-2 bg-slate-900/90 rounded-xl border border-slate-700/50 flex items-center gap-2.5">
-                  <div className="w-12 h-14 rounded-lg overflow-hidden bg-slate-950 flex-shrink-0">
+                  <div className="w-12 h-14 rounded-lg overflow-hidden bg-slate-950 shrink-0">
                     <ItemImage item={d.shirt} className="w-full h-full" />
                   </div>
                   <div className="min-w-0">
@@ -334,7 +334,7 @@ export const TravelPlannerView: React.FC = () => {
 
                 {/* Pants */}
                 <div className="p-2 bg-slate-900/90 rounded-xl border border-slate-700/50 flex items-center gap-2.5">
-                  <div className="w-12 h-14 rounded-lg overflow-hidden bg-slate-950 flex-shrink-0">
+                  <div className="w-12 h-14 rounded-lg overflow-hidden bg-slate-950 shrink-0">
                     <ItemImage item={d.pants} className="w-full h-full" />
                   </div>
                   <div className="min-w-0">
@@ -347,7 +347,7 @@ export const TravelPlannerView: React.FC = () => {
 
               {/* Scene note */}
               <div className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-900/50 p-2 rounded-lg">
-                <Info className="w-3.5 h-3.5 text-blue-400 flex-shrink-0 mt-0.5" />
+                <Info className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
                 <span>{d.sceneNote}</span>
               </div>
             </div>

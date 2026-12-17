@@ -136,15 +136,15 @@ export const FullscreenPhotoViewer: React.FC<FullscreenPhotoViewerProps> = ({
       {/* 上部ヘッダーバー */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex items-center justify-between gap-3 px-3 sm:px-4 py-2.5 bg-slate-900/90 backdrop-blur-md border-b border-slate-800/80 flex-shrink-0 z-10 pt-safe"
+        className="flex items-center justify-between gap-3 px-3 sm:px-4 py-2.5 bg-slate-900/90 backdrop-blur-md border-b border-slate-800/80 shrink-0 z-10 pt-safe"
       >
         {/* 左側: 位置インデックス ＆ IDバッジ ＆ 名前（showDetailsFooter が false の場合） */}
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs font-mono font-bold text-slate-400 bg-slate-800 px-2 py-0.5 rounded-md flex-shrink-0">
+          <span className="text-xs font-mono font-bold text-slate-400 bg-slate-800 px-2 py-0.5 rounded-md shrink-0">
             {currentIndex + 1} / {items.length}
           </span>
           <span
-            className={`px-2 py-0.5 rounded-md text-xs font-bold font-mono flex-shrink-0 border ${
+            className={`px-2 py-0.5 rounded-md text-xs font-bold font-mono shrink-0 border ${
               currentItem.category === 'shirt'
                 ? 'bg-blue-950/90 text-blue-300 border-blue-700/60'
                 : 'bg-emerald-950/90 text-emerald-300 border-emerald-700/60'
@@ -153,12 +153,12 @@ export const FullscreenPhotoViewer: React.FC<FullscreenPhotoViewerProps> = ({
             {currentItem.id}
           </span>
           {currentItem.category === 'shirt' && currentItem.isOuterwear && (
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60 flex-shrink-0">
+            <span className="px-1.5 py-0.5 rounded-sm text-[10px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60 shrink-0">
               🧥 羽織り
             </span>
           )}
           {currentItem.archived && (
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-700/60 flex-shrink-0">
+            <span className="px-1.5 py-0.5 rounded-sm text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-700/60 shrink-0">
               📦 片付けた服
             </span>
           )}
@@ -170,7 +170,7 @@ export const FullscreenPhotoViewer: React.FC<FullscreenPhotoViewerProps> = ({
         </div>
 
         {/* 右側: 前後切り替え ＆ 閉じるボタン */}
-        <div className="flex items-center gap-1.5 flex-shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {hasMultiple && (
             <>
               <button
@@ -220,7 +220,7 @@ export const FullscreenPhotoViewer: React.FC<FullscreenPhotoViewerProps> = ({
           <ItemImage
             item={currentItem}
             showBadge={false}
-            className="w-full h-full !rounded-none !bg-black"
+            className="w-full h-full rounded-none! bg-black!"
             imgClassName="w-full h-full object-contain drop-shadow-2xl"
           />
         </div>
@@ -260,7 +260,7 @@ export const FullscreenPhotoViewer: React.FC<FullscreenPhotoViewerProps> = ({
       {showDetailsFooter && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="bg-slate-900/95 backdrop-blur-md border-t border-slate-800 p-3 sm:p-4 flex-shrink-0 space-y-3 pb-safe z-10"
+          className="bg-slate-900/95 backdrop-blur-md border-t border-slate-800 p-3 sm:p-4 shrink-0 space-y-3 pb-safe z-10"
         >
           {/* 服の属性表示 */}
           <div className="space-y-1">
@@ -269,7 +269,7 @@ export const FullscreenPhotoViewer: React.FC<FullscreenPhotoViewerProps> = ({
                 {currentItem.name}
               </h3>
               {wearCountMap && (
-                <span className="text-xs font-mono font-bold text-slate-300 bg-slate-800 px-2 py-0.5 rounded flex-shrink-0">
+                <span className="text-xs font-mono font-bold text-slate-300 bg-slate-800 px-2 py-0.5 rounded-sm shrink-0">
                   着用 {wearCountMap.get(currentItem.id) || 0}回
                 </span>
               )}

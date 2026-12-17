@@ -51,7 +51,7 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
     return (
       <div className="space-y-6">
         <div className="text-center py-10 px-4 border border-emerald-700/60 rounded-2xl bg-emerald-950/40 space-y-4">
-          <div className="w-12 h-12 rounded-full bg-emerald-900/70 text-emerald-300 flex items-center justify-center mx-auto shadow-sm border border-emerald-700/60">
+          <div className="w-12 h-12 rounded-full bg-emerald-900/70 text-emerald-300 flex items-center justify-center mx-auto shadow-xs border border-emerald-700/60">
             <Check className="w-7 h-7" />
           </div>
           <div className="space-y-1.5">
@@ -73,7 +73,7 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-6 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-500 transition-colors shadow-sm flex items-center justify-center gap-2 min-h-[44px]"
+              className="px-6 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-500 transition-colors shadow-xs flex items-center justify-center gap-2 min-h-[44px]"
             >
               <Check className="w-4 h-4" />
               完了して閉じる
@@ -136,21 +136,21 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
           <button
             type="button"
             onClick={() => onBatchSelectAll(true, true)}
-            className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded font-medium min-h-[44px] flex items-center justify-center"
+            className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-sm font-medium min-h-[44px] flex items-center justify-center"
           >
             安全デフォルト（保護維持）
           </button>
           <button
             type="button"
             onClick={() => onBatchSelectAll(true, false)}
-            className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded font-medium min-h-[44px] flex items-center justify-center"
+            className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-sm font-medium min-h-[44px] flex items-center justify-center"
           >
             全項目を選択
           </button>
           <button
             type="button"
             onClick={() => onBatchSelectAll(false)}
-            className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded font-medium min-h-[44px] flex items-center justify-center"
+            className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-sm font-medium min-h-[44px] flex items-center justify-center"
           >
             全解除
           </button>
@@ -167,7 +167,7 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
             <div
               key={diff.id}
               className={`border rounded-xl p-4 transition-all ${
-                hasDiff ? 'border-slate-700 bg-slate-800/80 shadow-sm' : 'border-slate-800 bg-slate-900/50'
+                hasDiff ? 'border-slate-700 bg-slate-800/80 shadow-xs' : 'border-slate-800 bg-slate-900/50'
               }`}
             >
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-700/70">
@@ -192,12 +192,12 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
                 <div className="mt-3 space-y-2 text-xs">
                   {/* 1. 名前 */}
                   {diff.changedFields.includes('name') && (
-                    <label className="flex items-start gap-2 p-2 rounded bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
+                    <label className="flex items-start gap-2 p-2 rounded-sm bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
                       <input
                         type="checkbox"
                         checked={selection.name}
                         onChange={() => onToggleField(diff.id, 'name')}
-                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded accent-indigo-500"
+                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded-sm accent-indigo-500"
                       />
                       <div className="flex-1">
                         <span className="font-bold text-slate-200">アイテム名:</span>
@@ -209,18 +209,18 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
 
                   {/* 2. 色（保護機能付き） */}
                   {diff.changedFields.includes('color') && (
-                    <label className="flex items-start gap-2 p-2 rounded bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
+                    <label className="flex items-start gap-2 p-2 rounded-sm bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
                       <input
                         type="checkbox"
                         checked={selection.color}
                         onChange={() => onToggleField(diff.id, 'color')}
-                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded accent-indigo-500"
+                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded-sm accent-indigo-500"
                       />
                       <div className="flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-slate-200">確定色 (13色):</span>
                           {diff.isColorProtected && (
-                            <span className="text-[10px] px-1.5 py-0.5 bg-blue-950/80 text-blue-300 border border-blue-700/60 rounded font-medium">
+                            <span className="text-[10px] px-1.5 py-0.5 bg-blue-950/80 text-blue-300 border border-blue-700/60 rounded-sm font-medium">
                               確定色保護中
                             </span>
                           )}
@@ -235,12 +235,12 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
 
                   {/* 3. 季節・袖丈 */}
                   {diff.changedFields.includes('seasonSleeve') && (
-                    <label className="flex items-start gap-2 p-2 rounded bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
+                    <label className="flex items-start gap-2 p-2 rounded-sm bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
                       <input
                         type="checkbox"
                         checked={selection.seasonSleeve}
                         onChange={() => onToggleField(diff.id, 'seasonSleeve')}
-                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded accent-indigo-500"
+                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded-sm accent-indigo-500"
                       />
                       <div className="flex-1">
                         <span className="font-bold text-slate-200">季節・袖丈:</span>
@@ -254,12 +254,12 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
 
                   {/* 4. スコア */}
                   {diff.changedFields.includes('scores') && (
-                    <label className="flex items-start gap-2 p-2 rounded bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
+                    <label className="flex items-start gap-2 p-2 rounded-sm bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
                       <input
                         type="checkbox"
                         checked={selection.scores}
                         onChange={() => onToggleField(diff.id, 'scores')}
-                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded accent-indigo-500"
+                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded-sm accent-indigo-500"
                       />
                       <div className="flex-1">
                         <span className="font-bold text-slate-200">ドレス度 / 快適度:</span>
@@ -275,18 +275,18 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
 
                   {/* 4.5 実寸目安（保護機能付き） */}
                   {diff.changedFields.includes('measurements') && (
-                    <label className="flex items-start gap-2 p-2 rounded bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
+                    <label className="flex items-start gap-2 p-2 rounded-sm bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
                       <input
                         type="checkbox"
                         checked={selection.measurements}
                         onChange={() => onToggleField(diff.id, 'measurements')}
-                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded accent-indigo-500"
+                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded-sm accent-indigo-500"
                       />
                       <div className="flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-slate-200">実寸目安:</span>
                           {diff.isMeasurementsProtected && (
-                            <span className="text-[10px] px-1.5 py-0.5 bg-blue-950/80 text-blue-300 border border-blue-700/60 rounded font-medium">
+                            <span className="text-[10px] px-1.5 py-0.5 bg-blue-950/80 text-blue-300 border border-blue-700/60 rounded-sm font-medium">
                               確定実寸保護中
                             </span>
                           )}
@@ -303,12 +303,12 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
 
                   {/* 5. 相性配列 */}
                   {diff.changedFields.includes('compatibility') && (
-                    <label className="flex items-start gap-2 p-2 rounded bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
+                    <label className="flex items-start gap-2 p-2 rounded-sm bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
                       <input
                         type="checkbox"
                         checked={selection.compatibility}
                         onChange={() => onToggleField(diff.id, 'compatibility')}
-                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded accent-indigo-500"
+                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded-sm accent-indigo-500"
                       />
                       <div className="flex-1">
                         <span className="font-bold text-slate-200">相性・NG・理由:</span>
@@ -328,12 +328,12 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
 
                   {/* 6. メモ */}
                   {diff.changedFields.includes('notes') && (
-                    <label className="flex items-start gap-2 p-2 rounded bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
+                    <label className="flex items-start gap-2 p-2 rounded-sm bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
                       <input
                         type="checkbox"
                         checked={selection.notes}
                         onChange={() => onToggleField(diff.id, 'notes')}
-                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded accent-indigo-500"
+                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded-sm accent-indigo-500"
                       />
                       <div className="flex-1">
                         <span className="font-bold text-slate-200">メモ:</span>
@@ -345,12 +345,12 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
 
                   {/* 7. 羽織り分類 */}
                   {diff.changedFields.includes('isOuterwear') && (
-                    <label className="flex items-start gap-2 p-2 rounded bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
+                    <label className="flex items-start gap-2 p-2 rounded-sm bg-slate-900/70 hover:bg-slate-900 border border-slate-800/80 cursor-pointer min-h-[44px]">
                       <input
                         type="checkbox"
                         checked={selection.isOuterwear}
                         onChange={() => onToggleField(diff.id, 'isOuterwear')}
-                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded accent-indigo-500"
+                        className="w-4 h-4 mt-0.5 text-indigo-500 rounded-sm accent-indigo-500"
                       />
                       <div className="flex-1">
                         <span className="font-bold text-slate-200">羽織り分類:</span>
@@ -383,7 +383,7 @@ export const RebuildDiffStep: React.FC<RebuildDiffStepProps> = ({
           type="button"
           onClick={onApplyRebuild}
           disabled={isApplyingRebuild}
-          className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-500 disabled:opacity-50 transition-colors shadow-sm flex items-center justify-center gap-2 min-h-[44px]"
+          className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-bold hover:bg-indigo-500 disabled:opacity-50 transition-colors shadow-xs flex items-center justify-center gap-2 min-h-[44px]"
         >
           {isApplyingRebuild ? (
             <>

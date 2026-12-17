@@ -76,7 +76,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({ isOpen, onClose }) =
                   className="p-2.5 bg-slate-800/70 border border-slate-700/60 rounded-xl flex items-center justify-between"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="flex -space-x-2 flex-shrink-0">
+                    <div className="flex -space-x-2 shrink-0">
                       {shirt && (
                         <div className="w-8 h-8 rounded-lg overflow-hidden bg-slate-900 border border-slate-700" title={`シャツ: ${shirt.name}`}>
                           <ItemImage item={shirt} showBadge={false} className="w-full h-full" />
@@ -110,7 +110,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({ isOpen, onClose }) =
 
                   <button
                     onClick={() => removeWearRecord(rec.id)}
-                    className="min-h-[44px] min-w-[44px] -my-2 -mr-1.5 flex items-center justify-center flex-shrink-0 text-slate-400 hover:text-rose-400 transition-colors"
+                    className="min-h-[44px] min-w-[44px] -my-2 -mr-1.5 flex items-center justify-center shrink-0 text-slate-400 hover:text-rose-400 transition-colors"
                     title="この履歴を削除"
                     aria-label="この履歴を削除"
                   >

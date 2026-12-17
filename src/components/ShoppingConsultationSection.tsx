@@ -86,13 +86,13 @@ export const ShoppingConsultationSection: React.FC<ShoppingConsultationSectionPr
               value={consultationMemo}
               onChange={(e) => setConsultationMemo(e.target.value)}
               placeholder="例: 出社用のパンツを増やしたい、S1に合う服が欲しい、夏物を探している 等（空欄でもOK）"
-              className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+              className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500"
             />
           </div>
 
           {activeWifeNgCount > 0 && (
             <div className="p-2.5 bg-rose-950/40 border border-rose-800/40 rounded-xl flex items-center gap-2 text-[11px] text-rose-300">
-              <ShieldCheck className="w-4 h-4 flex-shrink-0 text-rose-400" />
+              <ShieldCheck className="w-4 h-4 shrink-0 text-rose-400" />
               <span>
                 登録済みの<strong>奥様NG（{activeWifeNgCount}件）</strong>も注意喚起（おすすめ除外対象）としてプロンプトに含めます。
               </span>
