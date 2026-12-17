@@ -28,7 +28,7 @@ export interface RebuildPromptInputStepProps {
   rebuildJsonInput: string;
   selectedFileName: string | null;
   parseError: string | null;
-  fileInputRef: React.RefObject<HTMLInputElement>;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
   onGenerateContactSheets: () => void;
   onDismissContactSheetError: () => void;
   onCopyPrompt: () => void;

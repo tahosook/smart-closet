@@ -5,7 +5,7 @@ This file serves as the operational contract for AI agents (Antigravity, Codex, 
 ## 1. Project Overview & Target Persona
 - **Goal:** Provide a 40s male professional (hybrid office worker + remote) a private, zero-stress PWA mobile web app that completely eliminates wife fashion disapproval ("ダメ出し") and makes morning wardrobe decisions in 1 second.
 - **Key Hardware Target:** Google Pixel 9a (mobile one-handed thumb interaction) & Mac mini (wide desktop screen with 2-pane layout and full compatibility matrix).
-- **Core Technology Stack:** React 18 + TypeScript + Vite, Tailwind CSS, `lucide-react`, `vite-plugin-pwa`, Open-Meteo API (Abiko, Chiba: `35.8644, 139.9708`).
+- **Core Technology Stack:** React 19 + TypeScript + Vite, Tailwind CSS, `lucide-react`, `vite-plugin-pwa`, Open-Meteo API (Abiko, Chiba: `35.8644, 139.9708`).
 
 ## 2. Architecture & Knowledge Map
 
