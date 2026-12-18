@@ -7,7 +7,7 @@ import { getImageBlob } from '../utils/imageStore';
 import {
   computeImageHashesFromBlob,
   generateRebuildContactSheets,
-  RebuildContactSheetResult,
+  type RebuildContactSheetResult,
 } from '../utils/imageProcessor';
 import {
   detectDuplicateGarmentGroups,

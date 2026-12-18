@@ -6,7 +6,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import {
+import type {
   RebuildFieldKey,
   RebuildFieldSelection,
   RebuildItemDiff,

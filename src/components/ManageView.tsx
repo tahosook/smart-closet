@@ -15,7 +15,7 @@ import {
   ShieldCheck,
   Upload,
 } from 'lucide-react';
-import {
+import type {
   ShirtCategoryFilter,
   RebuildMode,
 } from '../types/closet';

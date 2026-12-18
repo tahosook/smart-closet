@@ -9,7 +9,7 @@ import {
   Sparkles,
   Undo2,
 } from 'lucide-react';
-import {
+import type {
   ClosetItem,
   MatrixFilter,
 } from '../types/closet';
@@ -17,7 +17,7 @@ import { useClosetStore } from '../hooks/useClosetStore';
 import { ItemImage } from './ItemImage';
 import { FilterPillBar } from './FilterPillBar';
 import {
-  NgReasonChoice,
+  type NgReasonChoice,
   NgReasonSelector,
   resolveNgReasonText,
 } from './NgReasonSelector';

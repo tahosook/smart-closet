@@ -1,6 +1,6 @@
 import React from 'react';
 import { Package, Undo2 } from 'lucide-react';
-import { ClosetItem } from '../types/closet';
+import type { ClosetItem } from '../types/closet';
 
 export interface ArchiveToggleButtonProps {
   item: ClosetItem;

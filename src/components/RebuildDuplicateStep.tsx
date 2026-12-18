@@ -10,7 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {
+import type {
   ClosetItem,
   DuplicateGroupCandidate,
   DuplicateMergeSelection,

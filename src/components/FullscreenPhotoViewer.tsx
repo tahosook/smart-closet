@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useCallback, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { ClosetItem } from '../types/closet';
+import type { ClosetItem } from '../types/closet';
 import { ItemImage } from './ItemImage';
 import { ArchiveToggleButton, OuterwearToggleButton } from './GarmentActionButtons';
 

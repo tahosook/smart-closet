@@ -9,7 +9,7 @@ import {
   Thermometer,
   X,
 } from 'lucide-react';
-import {
+import type {
   SceneMode,
   ClosetItem,
   SleeveCategory,
@@ -26,7 +26,7 @@ import {
   recommendOuterwearsForOutfit,
 } from '../utils/recommendations';
 import { useClosetStore } from '../hooks/useClosetStore';
-import { WeatherWidget, WeatherData } from './WeatherWidget';
+import { WeatherWidget, type WeatherData } from './WeatherWidget';
 import { ItemImage } from './ItemImage';
 import { FullscreenPhotoViewer } from './FullscreenPhotoViewer';
 import { OuterwearPickerModal } from './OuterwearPickerModal';
@@ -34,7 +34,7 @@ import { GarmentSelectCard } from './GarmentSelectCard';
 import { TodayPantsPanel } from './TodayPantsPanel';
 import { OutfitDetailModal } from './OutfitDetailModal';
 import {
-  NgReasonChoice,
+  type NgReasonChoice,
   NgReasonSelector,
   resolveNgReasonText,
 } from './NgReasonSelector';
