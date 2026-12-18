@@ -28,3 +28,8 @@ tsconfig.tsbuildinfo
 # Google Apps Script (clasp)
 .clasp.json
 .clasprc.json
+
+# Playwright / UI evidence
+/test-results/
+/playwright-report/
+/e2e-evidence/

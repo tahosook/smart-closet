@@ -9,6 +9,8 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -24,3 +26,271 @@ jobs:
 
       - name: Run full check
         run: npm run check
+
+  ui-verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      skip: ${{ steps.changes.outputs.skip }}
+      evidence_outcome: ${{ steps.evidence.outcome }}
+      artifact_url: ${{ steps.upload-evidence.outputs.artifact-url }}
+      artifact_name: ui-evidence-${{ github.event.pull_request.number || github.run_id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Detect docs-only PR changes
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          CHANGED_FILES=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+
+          if [ -z "$CHANGED_FILES" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          NON_DOCS=$(echo "$CHANGED_FILES" | grep -Ev '^(docs/.*|README\.md|AGENTS\.md|\.github/pull_request_template\.md)$' || true)
+          if [ -z "$NON_DOCS" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        if: steps.changes.outputs.skip != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: steps.changes.outputs.skip != 'true'
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        if: steps.changes.outputs.skip != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Build production bundle for preview
+        if: steps.changes.outputs.skip != 'true'
+        run: npm run build
+
+      - name: Capture UI preview screenshot evidence
+        id: evidence
+        if: steps.changes.outputs.skip != 'true'
+        run: npm run capture:evidence
+
+      - name: Upload UI evidence and Playwright report
+        id: upload-evidence
+        if: always() && steps.changes.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-evidence-${{ github.event.pull_request.number || github.run_id }}
+          path: |
+            e2e-evidence/
+            playwright-report/
+          if-no-files-found: warn
+          retention-days: 14
+
+  ui-verify-comment:
+    needs: ui-verify
+    if: always() && github.event_name == 'pull_request' && needs.ui-verify.result != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Download UI evidence summary artifact
+        if: needs.ui-verify.outputs.skip != 'true'
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: ${{ needs.ui-verify.outputs.artifact_name }}
+          pattern: '**/summary.json'
+          path: downloaded-evidence
+
+      - name: Publish UI evidence summary and sticky PR comment
+        uses: actions/github-script@v7
+        env:
+          UI_VERIFY_SKIP: ${{ needs.ui-verify.outputs.skip }}
+          UI_VERIFY_RESULT: ${{ needs.ui-verify.result }}
+          UI_EVIDENCE_OUTCOME: ${{ needs.ui-verify.outputs.evidence_outcome }}
+          UI_ARTIFACT_URL: ${{ needs.ui-verify.outputs.artifact_url }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+
+            const marker = '<!-- smart-closet-ui-evidence -->';
+            const skipped = process.env.UI_VERIFY_SKIP === 'true';
+            const verifyResult = process.env.UI_VERIFY_RESULT || '';
+            const evidenceOutcome = process.env.UI_EVIDENCE_OUTCOME || '';
+            const rawArtifactUrl = process.env.UI_ARTIFACT_URL || '';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const safeArtifactUrl = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/\d+\/artifacts\/\d+$/.test(rawArtifactUrl)
+              ? rawArtifactUrl
+              : '';
+
+            const ALLOWED_SCREENS = Object.freeze({
+              '01-today-mobile': {
+                label: '朝モード初期表示（モバイル）',
+                viewport: '412x915',
+                file: '01-today-mobile.png',
+              },
+              '02-today-desktop': {
+                label: '朝モード2ペイン表示（デスクトップ）',
+                viewport: '1280x800',
+                file: '02-today-desktop.png',
+              },
+              '03-today-decided-mobile': {
+                label: '朝モード決定後（モバイル）',
+                viewport: '412x915',
+                file: '03-today-decided-mobile.png',
+              },
+              '04-matrix-desktop': {
+                label: '相性タブ全体マトリックス（デスクトップ）',
+                viewport: '1280x800',
+                file: '04-matrix-desktop.png',
+              },
+              '05-manage-mobile': {
+                label: '管理タブ（モバイル）',
+                viewport: '412x915',
+                file: '05-manage-mobile.png',
+              },
+              '06-ai-sync-mobile': {
+                label: '追加・相談タブ（モバイル）',
+                viewport: '412x915',
+                file: '06-ai-sync-mobile.png',
+              },
+            });
+
+            const toSafeNonNegInt = (value) => {
+              if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+                return null;
+              }
+              return value;
+            };
+
+            const bodyLines = [
+              marker,
+              '### UI Preview Evidence & Layout Guard (`ui-verify`)',
+              '',
+            ];
+
+            if (skipped) {
+              bodyLines.push('⏭️ **スキップ（ドキュメント・テンプレートのみの変更）** — `check` ジョブで検証済みのためプレビュー撮影は省略しました。');
+            } else {
+              const passed = verifyResult === 'success' && evidenceOutcome === 'success';
+              const statusBadge = passed ? '✅ **Passed**' : '❌ **Failed**';
+              bodyLines.push(`- **結果:** ${statusBadge}`);
+              bodyLines.push(`- **証跡ダウンロード (Artifact / 14日保持):** ${safeArtifactUrl ? `[ui-evidence Zip](${safeArtifactUrl})` : `[Workflow Run](${runUrl})`}`);
+              bodyLines.push(`- **実行ログ:** [GitHub Actions Run #${context.runNumber}](${runUrl})`);
+              bodyLines.push('- **条件:** `vite preview`（`dist/` 実ビルド）・Open-Meteo 固定応答（18℃/長袖推奨）・SVGシルエット描画（実写真・GAS URL・トークンなし）');
+              bodyLines.push('');
+
+              const candidatePaths = [
+                path.resolve(process.cwd(), 'downloaded-evidence/e2e-evidence/summary.json'),
+                path.resolve(process.cwd(), 'downloaded-evidence/summary.json'),
+              ];
+              const summaryPath = candidatePaths.find((p) => fs.existsSync(p));
+
+              if (summaryPath) {
+                let summary = null;
+                try {
+                  summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
+                } catch {
+                  summary = null;
+                }
+                if (!summary || typeof summary !== 'object') {
+                  bodyLines.push('> ⚠️ `e2e-evidence/summary.json` の解析に失敗しました。Workflow Run ログを確認してください。');
+                } else {
+                  const rawScreens = Array.isArray(summary.screens) ? summary.screens : [];
+                  let rejectedCount = 0;
+
+                  bodyLines.push('| 画面 | ビューポート | Console Error | Page Error | 横はみ出し | 最小タップ領域 | スクショファイル |');
+                  bodyLines.push('| :--- | :--- | :---: | :---: | :---: | :---: | :--- |');
+                  for (const s of rawScreens) {
+                    const id = typeof s?.id === 'string' ? s.id : '';
+                    const meta = Object.prototype.hasOwnProperty.call(ALLOWED_SCREENS, id)
+                      ? ALLOWED_SCREENS[id]
+                      : null;
+                    if (!meta) {
+                      rejectedCount += 1;
+                      continue;
+                    }
+
+                    const consoleErrors = toSafeNonNegInt(s.consoleErrors);
+                    const pageErrors = toSafeNonNegInt(s.pageErrors);
+                    const overflowPx = toSafeNonNegInt(s.horizontalOverflowPx);
+                    const minW = toSafeNonNegInt(s.minTapTargetWidthPx);
+                    const minH = toSafeNonNegInt(s.minTapTargetHeightPx);
+                    const tapCount = toSafeNonNegInt(s.tapTargetsChecked);
+
+                    const minTap = minW !== null && minH !== null && tapCount !== null
+                      ? `${minW}×${minH}px (${tapCount}件)`
+                      : '-';
+
+                    bodyLines.push(
+                      `| ${meta.label} | \`${meta.viewport}\` | ${consoleErrors ?? '-'} | ${pageErrors ?? '-'} | ${overflowPx !== null ? `${overflowPx}px` : '-'} | ${minTap} | \`${meta.file}\` |`
+                    );
+                  }
+
+                  if (rejectedCount > 0) {
+                    bodyLines.push('');
+                    bodyLines.push(`> ⚠️ 許可リスト外の画面レコード ${rejectedCount} 件を除外しました。`);
+                  }
+                }
+              } else {
+                bodyLines.push('> ⚠️ `e2e-evidence/summary.json` が生成されませんでした。Workflow Run ログを確認してください。');
+              }
+            }
+
+            const body = bodyLines.join('\n');
+
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${body}\n`);
+            }
+
+            const { owner, repo } = context.repo;
+            const headFullName = context.payload.pull_request?.head?.repo?.full_name;
+            const isForkPr = Boolean(
+              context.payload.pull_request?.head?.repo?.fork ||
+              (headFullName && headFullName !== `${owner}/${repo}`)
+            );
+            if (isForkPr) {
+              core.info('Skipping sticky PR comment for fork pull request (GITHUB_TOKEN is read-only). Summary and artifact remain available on the workflow run.');
+              return;
+            }
+
+            const issueNumber = context.issue.number;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner,
+              repo,
+              issue_number: issueNumber,
+              per_page: 100,
+            });
+            const existing = comments.find((c) => typeof c.body === 'string' && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body,
+              });
+            }
