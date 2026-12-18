@@ -120,20 +120,65 @@ jobs:
 
       - name: Publish UI evidence summary and sticky PR comment
         uses: actions/github-script@v7
+        env:
+          UI_VERIFY_SKIP: ${{ needs.ui-verify.outputs.skip }}
+          UI_VERIFY_RESULT: ${{ needs.ui-verify.result }}
+          UI_EVIDENCE_OUTCOME: ${{ needs.ui-verify.outputs.evidence_outcome }}
+          UI_ARTIFACT_URL: ${{ needs.ui-verify.outputs.artifact_url }}
         with:
           script: |
             const fs = require('node:fs');
             const path = require('node:path');
 
             const marker = '<!-- smart-closet-ui-evidence -->';
-            const skipped = '${{ needs.ui-verify.outputs.skip }}' === 'true';
-            const verifyResult = '${{ needs.ui-verify.result }}';
-            const evidenceOutcome = '${{ needs.ui-verify.outputs.evidence_outcome }}';
-            const artifactUrl = '${{ needs.ui-verify.outputs.artifact_url }}';
+            const skipped = process.env.UI_VERIFY_SKIP === 'true';
+            const verifyResult = process.env.UI_VERIFY_RESULT || '';
+            const evidenceOutcome = process.env.UI_EVIDENCE_OUTCOME || '';
+            const rawArtifactUrl = process.env.UI_ARTIFACT_URL || '';
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const safeArtifactUrl = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/\d+\/artifacts\/\d+$/.test(rawArtifactUrl)
+              ? rawArtifactUrl
+              : '';
 
-            const sanitizeCell = (value) =>
-              String(value ?? '').replace(/[|`\r\n]/g, ' ').trim();
+            const ALLOWED_SCREENS = Object.freeze({
+              '01-today-mobile': {
+                label: '朝モード初期表示（モバイル）',
+                viewport: '412x915',
+                file: '01-today-mobile.png',
+              },
+              '02-today-desktop': {
+                label: '朝モード2ペイン表示（デスクトップ）',
+                viewport: '1280x800',
+                file: '02-today-desktop.png',
+              },
+              '03-today-decided-mobile': {
+                label: '朝モード決定後（モバイル）',
+                viewport: '412x915',
+                file: '03-today-decided-mobile.png',
+              },
+              '04-matrix-desktop': {
+                label: '相性タブ全体マトリックス（デスクトップ）',
+                viewport: '1280x800',
+                file: '04-matrix-desktop.png',
+              },
+              '05-manage-mobile': {
+                label: '管理タブ（モバイル）',
+                viewport: '412x915',
+                file: '05-manage-mobile.png',
+              },
+              '06-ai-sync-mobile': {
+                label: '追加・相談タブ（モバイル）',
+                viewport: '412x915',
+                file: '06-ai-sync-mobile.png',
+              },
+            });
+
+            const toSafeNonNegInt = (value) => {
+              if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+                return null;
+              }
+              return value;
+            };
 
             const bodyLines = [
               marker,
@@ -147,7 +192,7 @@ jobs:
               const passed = verifyResult === 'success' && evidenceOutcome === 'success';
               const statusBadge = passed ? '✅ **Passed**' : '❌ **Failed**';
               bodyLines.push(`- **結果:** ${statusBadge}`);
-              bodyLines.push(`- **証跡ダウンロード (Artifact / 14日保持):** ${artifactUrl ? `[ui-evidence Zip](${artifactUrl})` : `[Workflow Run](${runUrl})`}`);
+              bodyLines.push(`- **証跡ダウンロード (Artifact / 14日保持):** ${safeArtifactUrl ? `[ui-evidence Zip](${safeArtifactUrl})` : `[Workflow Run](${runUrl})`}`);
               bodyLines.push(`- **実行ログ:** [GitHub Actions Run #${context.runNumber}](${runUrl})`);
               bodyLines.push('- **条件:** `vite preview`（`dist/` 実ビルド）・Open-Meteo 固定応答（18℃/長袖推奨）・SVGシルエット描画（実写真・GAS URL・トークンなし）');
               bodyLines.push('');
@@ -159,16 +204,50 @@ jobs:
               const summaryPath = candidatePaths.find((p) => fs.existsSync(p));
 
               if (summaryPath) {
-                const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
-                bodyLines.push('| 画面 | ビューポート | Console Error | Page Error | 横はみ出し | 最小タップ領域 | スクショファイル |');
-                bodyLines.push('| :--- | :--- | :---: | :---: | :---: | :---: | :--- |');
-                for (const s of Array.isArray(summary.screens) ? summary.screens : []) {
-                  const minTap = s.minTapTargetWidthPx !== null && s.minTapTargetHeightPx !== null
-                    ? `${Number(s.minTapTargetWidthPx)}×${Number(s.minTapTargetHeightPx)}px (${Number(s.tapTargetsChecked)}件)`
-                    : '-';
-                  bodyLines.push(
-                    `| ${sanitizeCell(s.label)} | \`${sanitizeCell(s.viewport)}\` | ${Number(s.consoleErrors)} | ${Number(s.pageErrors)} | ${Number(s.horizontalOverflowPx)}px | ${minTap} | \`${sanitizeCell(s.file)}\` |`
-                  );
+                let summary = null;
+                try {
+                  summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
+                } catch {
+                  summary = null;
+                }
+                if (!summary || typeof summary !== 'object') {
+                  bodyLines.push('> ⚠️ `e2e-evidence/summary.json` の解析に失敗しました。Workflow Run ログを確認してください。');
+                } else {
+                  const rawScreens = Array.isArray(summary.screens) ? summary.screens : [];
+                  let rejectedCount = 0;
+
+                  bodyLines.push('| 画面 | ビューポート | Console Error | Page Error | 横はみ出し | 最小タップ領域 | スクショファイル |');
+                  bodyLines.push('| :--- | :--- | :---: | :---: | :---: | :---: | :--- |');
+                  for (const s of rawScreens) {
+                    const id = typeof s?.id === 'string' ? s.id : '';
+                    const meta = Object.prototype.hasOwnProperty.call(ALLOWED_SCREENS, id)
+                      ? ALLOWED_SCREENS[id]
+                      : null;
+                    if (!meta) {
+                      rejectedCount += 1;
+                      continue;
+                    }
+
+                    const consoleErrors = toSafeNonNegInt(s.consoleErrors);
+                    const pageErrors = toSafeNonNegInt(s.pageErrors);
+                    const overflowPx = toSafeNonNegInt(s.horizontalOverflowPx);
+                    const minW = toSafeNonNegInt(s.minTapTargetWidthPx);
+                    const minH = toSafeNonNegInt(s.minTapTargetHeightPx);
+                    const tapCount = toSafeNonNegInt(s.tapTargetsChecked);
+
+                    const minTap = minW !== null && minH !== null && tapCount !== null
+                      ? `${minW}×${minH}px (${tapCount}件)`
+                      : '-';
+
+                    bodyLines.push(
+                      `| ${meta.label} | \`${meta.viewport}\` | ${consoleErrors ?? '-'} | ${pageErrors ?? '-'} | ${overflowPx !== null ? `${overflowPx}px` : '-'} | ${minTap} | \`${meta.file}\` |`
+                    );
+                  }
+
+                  if (rejectedCount > 0) {
+                    bodyLines.push('');
+                    bodyLines.push(`> ⚠️ 許可リスト外の画面レコード ${rejectedCount} 件を除外しました。`);
+                  }
                 }
               } else {
                 bodyLines.push('> ⚠️ `e2e-evidence/summary.json` が生成されませんでした。Workflow Run ログを確認してください。');
