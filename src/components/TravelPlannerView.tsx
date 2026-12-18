@@ -8,7 +8,7 @@ import {
   Check,
   Info,
 } from 'lucide-react';
-import { ClosetItem } from '../types/closet';
+import type { ClosetItem } from '../types/closet';
 import { useClosetStore } from '../hooks/useClosetStore';
 import { ItemImage } from './ItemImage';
 

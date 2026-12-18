@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import {
+import type {
   ClosetData,
   ClosetItem,
   NgPantsCandidateResult,

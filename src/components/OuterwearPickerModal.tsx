@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Maximize2, Sparkles, Undo2, X } from 'lucide-react';
-import {
+import type {
   ClosetItem,
   OuterwearPickerRecommendationsResult,
   RecommendedOuterwearForOutfitItem,

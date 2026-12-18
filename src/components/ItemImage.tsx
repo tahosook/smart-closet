@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ClosetItem, GarmentColor } from '../types/closet';
+import type { ClosetItem, GarmentColor } from '../types/closet';
 import { getImageBlob } from '../utils/imageStore';
 import { inferGarmentColor } from '../utils/garmentColors';
 

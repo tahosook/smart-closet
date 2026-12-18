@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { Images, Archive, Check } from 'lucide-react';
-import {
+import type {
   ClosetItem,
   GalleryCategoryFilter,
 } from '../types/closet';
