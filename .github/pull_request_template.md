@@ -15,11 +15,13 @@
 - [ ] **GAS再デプロイ要否:** `gas/Code.gs` を変更した場合、本番 Web アプリの再デプロイ手順（既存デプロイのバージョン更新）を明記したか？（変更なしの場合は「変更なし」）
 - [ ] **完全検証:** `npm run check` が exit code 0 でパスすることを確認したか？
 
-## Device Verification Record / 実機確認記録 (P5)
+## UI Evidence & Device Verification / UI証跡・実機確認記録 (P5)
 
-- **対象変更の有無:** [ ] UI・画面挙動・同期の変更あり / [ ] ドキュメント・CI・設定のみ（実機確認対象外）
-- **Pixel 9a（モバイル・片手操作・44x44pxタップ領域）:** 未実施 / 確認済（確認内容・結果: ）
-- **Mac mini（デスクトップ・2ペイン表示・相性表）:** 未実施 / 確認済（確認内容・結果: ）
+> 判断基準の正本: `docs/OPERATIONS.md` §5（日常PRは自動検証＋証跡で完結し、例外トリガー該当時のみ実機確認を実施）
+
+- **変更区分:** [ ] 通常PR（実機確認不要：`docs/OPERATIONS.md` §5 の例外トリガー非該当） / [ ] ドキュメント・CI・設定のみ / [ ] 例外実機確認対象（該当トリガー: ）
+- **CI 自動検証 ＆ UI証跡:** `npm run check` exit 0 / プレビュー証跡・UI結合テスト（導入前または対象外 / 導入後はPRコメント記載）
+- **例外実機確認（該当時のみ記入 — Pixel 9a / Mac mini）:** 対象外 / 確認済（確認対象・結果: ）
 
 ## Post-Merge GAS Redeployment & Production Verification / マージ後GAS再デプロイ・本番確認記録 (P7)
 
