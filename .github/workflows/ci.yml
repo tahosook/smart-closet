@@ -85,10 +85,10 @@ jobs:
         if: steps.changes.outputs.skip != 'true'
         run: npm run build
 
-      - name: Capture UI preview screenshot evidence
+      - name: Run UI integration tests and capture preview evidence
         id: evidence
         if: steps.changes.outputs.skip != 'true'
-        run: npm run capture:evidence
+        run: npm run test:ui
 
       - name: Upload UI evidence and Playwright report
         id: upload-evidence

@@ -18,6 +18,7 @@ This file serves as the operational contract for AI agents (Antigravity, Codex, 
 - `gas/`: Google Apps Script backend (`Code.gs` Single Source of Truth).
 - `functions/`: Cloudflare Pages Functions (`api/bootstrap-config.ts` runtime secret distribution).
 - `scripts/`: Verification & test suite (`validate-closet.mjs`, `ts-loader-register.mjs`, `ts-loader.mjs`, `tests/` split test suites + `helpers/`, `sync-images.sh`).
+- `e2e/`: Playwright real-build preview screenshot evidence (`evidence.spec.ts`) and core-flow browser integration tests (`core-flows.spec.ts`).
 
 ### Task-Specific Knowledge Routers (Single Sources of Truth)
 - **Feature Map & Rebuild Rules:** Consult [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md) for feature inventory, homes, rebuild tiers, and unified vocabulary. **Before planning any feature addition, UI change, or restructuring (especially in /plan mode with Neon or other models), agents MUST FIRST READ [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md) to inspect existing homes, vocabulary, and shared components.** Completed phase records in `docs/FEATURE_MAP.md` (§5–§6) are frozen historical records; active specifications belong in §1–§4 and `docs/SPECIFICATION.md`, while future backlogs or deferred items belong in GitHub Issues/PRs rather than being mixed into specification docs.
@@ -48,6 +49,8 @@ This file serves as the operational contract for AI agents (Antigravity, Codex, 
 - `npm run test-sync`: Run GAS backend, sync logic, and domain unit tests (single suite: `node --import ./scripts/ts-loader-register.mjs --test scripts/tests/<file>.test.mjs`)
 - `npm run validate-data`: Run integrity validator, privacy guard, and broken path check
 - `npm run build`: Type-check (`tsc -b`) and build for production (`vite build`)
+- `npm run test:ui`: Run Playwright preview screenshot evidence and core-flow browser integration tests (against `vite preview` of `dist/`)
+- `npm run capture:evidence`: Run Playwright preview screenshot evidence capture and layout guard only
 
 ## 5. Wardrobe Domain Invariants
 1. **Categories & Sequential IDs:** Shirts (`S1, S2...`), Pants (`P1, P2...`).
@@ -69,5 +72,5 @@ This file serves as the operational contract for AI agents (Antigravity, Codex, 
 3. **Maintain Documentation Integrity:** When adding/renaming files or commands, keep doc paths in sync.
 4. **Run Full Verification:** Always run `npm run check` and ensure exit code 0.
 5. **Mobile Usability:** Keep mobile layout clean with tap targets at least 44x44px.
-6. **Testing Policy:** Logic verification uses Node tests (`npm run test-sync` for data validation, domain functions, and GAS handlers). Because the Node test harness can only verify UI behavior via source-string matching, do not add new UI source-string tests. If an existing UI string assertion breaks due to a harmless change, delete the assertion rather than contorting code or tests to make it pass. Routine UI and device-level verification is governed by [docs/OPERATIONS.md](docs/OPERATIONS.md) §5 (shifting routine per-PR manual device checks to preview screenshot evidence and core-flow browser integration tests, while reserving manual device checks for Tier 2 exception triggers, Tier 3 release/periodic checks, and subjective UX evaluation; during the transition documented in §5.1, UI-behavior PRs remain provisionally covered under Tier 2).
+6. **Testing Policy:** Logic verification uses Node tests (`npm run test-sync` for data validation, domain functions, and GAS handlers). Because the Node test harness can only verify UI behavior via source-string matching, do not add new UI source-string tests. If an existing UI string assertion breaks due to a harmless change, delete the assertion rather than contorting code or tests to make it pass. Routine UI verification uses `npm run test:ui` (real-build preview screenshot evidence + core-flow browser integration tests in `e2e/`), while manual device checks are governed by [docs/OPERATIONS.md](docs/OPERATIONS.md) §5 and reserved for Tier 2 exception triggers, Tier 3 release/periodic checks, and subjective UX evaluation.
 7. **PR Etiquette:** Include the checklist from [.github/pull_request_template.md](.github/pull_request_template.md) in every PR description (specifically checking: 1. Feature Map & Glossary updated first if adding entry points/terms; 2. SPECIFICATION.md kept in sync; 3. Existing shared components reused; 4. Explicit GAS redeployment note whenever `gas/Code.gs` is modified; 5. `npm run check` passes with exit code 0; 6. UI evidence and exception-only device check status recorded per [docs/OPERATIONS.md](docs/OPERATIONS.md) §5). The implementer must never merge their own PR.
