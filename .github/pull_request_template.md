@@ -20,7 +20,7 @@
 > 判断基準の正本: `docs/OPERATIONS.md` §5（日常PRは自動検証＋証跡で完結し、例外トリガー該当時のみ実機確認を実施）
 
 - **変更区分:** [ ] 通常PR（実機確認不要：`docs/OPERATIONS.md` §5 の例外トリガー非該当） / [ ] ドキュメント・CI・設定のみ / [ ] 例外実機確認対象（該当トリガー: ）
-- **CI 自動検証 ＆ UI証跡:** `npm run check` exit 0 / プレビュー証跡・UI結合テスト（導入前または対象外 / 導入後はPRコメント記載）
+- **CI 自動検証 ＆ UI証跡:** `npm run check` exit 0 / `npm run test:ui`（ドキュメントのみ等非該当時はスキップ、実行時はPRコメント自動記載）
 - **例外実機確認（該当時のみ記入 — Pixel 9a / Mac mini）:** 対象外 / 確認済（確認対象・結果: ）
 
 ## Post-Merge GAS Redeployment & Production Verification / マージ後GAS再デプロイ・本番確認記録 (P7)

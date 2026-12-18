@@ -12,6 +12,7 @@
     "test-sync": "node --import ./scripts/ts-loader-register.mjs --test scripts/tests/*.test.mjs",
     "check": "npm run validate-data && npm run test-sync && npm run build",
     "capture:evidence": "playwright test e2e/evidence.spec.ts",
+    "test:ui": "playwright test",
     "gas:login": "clasp login",
     "gas:push": "clasp push",
     "gas:pull": "clasp pull",
