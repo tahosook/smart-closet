@@ -68,7 +68,7 @@ export const GarmentSelectCard: React.FC<GarmentSelectCardProps> = ({
       <button
         type="button"
         onClick={onSelect}
-        className={`absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 ${focusRingClass}`}
+        className={`absolute inset-0 z-10 rounded-xl focus:outline-hidden focus-visible:ring-2 ${focusRingClass}`}
         aria-pressed={isSelected}
         aria-label={selectAriaLabel ?? `${item.id} ${item.name} を選択`}
       />
@@ -86,12 +86,12 @@ export const GarmentSelectCard: React.FC<GarmentSelectCardProps> = ({
         <button
           type="button"
           onClick={onZoom}
-          className="absolute bottom-0 right-0 z-20 min-w-[44px] min-h-[44px] flex items-end justify-end p-1 group/zoom focus:outline-none"
+          className="absolute bottom-0 right-0 z-20 min-w-[44px] min-h-[44px] flex items-end justify-end p-1 group/zoom focus:outline-hidden"
           title={`${item.id} ${item.name} の写真を拡大`}
           aria-label={`${item.id} ${item.name} の写真を拡大`}
         >
           <span
-            className={`w-6 h-6 rounded-md bg-slate-900/85 border border-slate-600/60 text-slate-300 group-hover/zoom:text-white group-hover/zoom:bg-slate-800 group-focus-visible/zoom:ring-2 ${zoomFocusRingClass} backdrop-blur-sm flex items-center justify-center shadow transition-colors`}
+            className={`w-6 h-6 rounded-md bg-slate-900/85 border border-slate-600/60 text-slate-300 group-hover/zoom:text-white group-hover/zoom:bg-slate-800 group-focus-visible/zoom:ring-2 ${zoomFocusRingClass} backdrop-blur-sm flex items-center justify-center shadow-sm transition-colors`}
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </span>
@@ -102,7 +102,7 @@ export const GarmentSelectCard: React.FC<GarmentSelectCardProps> = ({
         {rankBadge && (
           <div className="mb-0.5">
             <span
-              className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+              className={`inline-block px-1.5 py-0.5 rounded-sm text-[9px] font-bold border ${
                 isAmber
                   ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                   : 'bg-blue-500/20 text-blue-300 border-blue-500/40'
@@ -128,7 +128,7 @@ export const GarmentSelectCard: React.FC<GarmentSelectCardProps> = ({
           {item.name}
         </div>
         {showOuterwearBadge && item.isOuterwear && (
-          <span className="inline-block mt-0.5 px-1 py-0.5 rounded text-[8px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
+          <span className="inline-block mt-0.5 px-1 py-0.5 rounded-sm text-[8px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
             🧥 羽織り
           </span>
         )}
@@ -136,12 +136,12 @@ export const GarmentSelectCard: React.FC<GarmentSelectCardProps> = ({
           <div className="text-[9px] text-slate-300 truncate">🎨 {item.color}</div>
         )}
         {hintBadge && (
-          <div className="inline-block px-1 py-0.5 rounded text-[8px] font-semibold bg-slate-900/90 text-amber-200 border border-amber-700/40">
+          <div className="inline-block px-1 py-0.5 rounded-sm text-[8px] font-semibold bg-slate-900/90 text-amber-200 border border-amber-700/40">
             {hintBadge}
           </div>
         )}
         {isYesterdayWorn && (
-          <div className="inline-block px-1 py-0.5 rounded text-[8px] font-bold bg-rose-950/80 text-rose-300 border border-rose-800/60">
+          <div className="inline-block px-1 py-0.5 rounded-sm text-[8px] font-bold bg-rose-950/80 text-rose-300 border border-rose-800/60">
             ⚠️ 昨日着用
           </div>
         )}
@@ -149,7 +149,7 @@ export const GarmentSelectCard: React.FC<GarmentSelectCardProps> = ({
 
       {isSelected && (
         <div
-          className={`absolute top-1 right-1 z-20 p-0.5 rounded-full shadow pointer-events-none ${
+          className={`absolute top-1 right-1 z-20 p-0.5 rounded-full shadow-sm pointer-events-none ${
             isAmber ? 'bg-amber-500 text-slate-950' : 'bg-blue-600 text-white'
           }`}
         >

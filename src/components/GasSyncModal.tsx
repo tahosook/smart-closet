@@ -432,9 +432,9 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
               }`}
             >
               {unifiedSyncMsg.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-400" />
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
               ) : (
-                <AlertTriangle className="w-4 h-4 flex-shrink-0 text-amber-400" />
+                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
               )}
               <span>{unifiedSyncMsg.text}</span>
             </div>
@@ -444,7 +444,7 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
           <div className="p-3 bg-slate-800/40 rounded-2xl border border-slate-800 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-2 text-slate-300">
-                <ImageIcon className="w-4 h-4 text-sky-400 flex-shrink-0" />
+                <ImageIcon className="w-4 h-4 text-sky-400 shrink-0" />
                 <span className="font-medium">
                   {!gasConfig.imageFolderId ? (
                     <span className="text-slate-400">写真はシルエット表示モードです（写真フォルダ未設定）</span>
@@ -472,9 +472,9 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
               >
                 <div className="flex items-center gap-1.5">
                   {imageSyncResult.type === 'success' ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   ) : (
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   )}
                   <span>{imageSyncResult.text}</span>
                 </div>
@@ -526,7 +526,7 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
                     disabled={!isConfigured || isBusy}
                     className="min-h-[44px] py-2.5 px-3 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 rounded-xl transition-colors border border-slate-700 text-left flex items-center gap-2"
                   >
-                    <DownloadCloud className="w-4 h-4 text-blue-400 flex-shrink-0" />
+                    <DownloadCloud className="w-4 h-4 text-blue-400 shrink-0" />
                     <div>
                       <div className="font-bold text-xs">シートから取り直す</div>
                       <div className="text-[10px] text-slate-400">未送信データも統合して最新化</div>
@@ -539,7 +539,7 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
                     disabled={!isConfigured || isBusy}
                     className="min-h-[44px] py-2.5 px-3 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 rounded-xl transition-colors border border-slate-700 text-left flex items-center gap-2"
                   >
-                    <UploadCloud className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                    <UploadCloud className="w-4 h-4 text-emerald-400 shrink-0" />
                     <div>
                       <div className="font-bold text-xs">端末の内容でシートを上書きする</div>
                       <div className="text-[10px] text-slate-400">現在の端末データをシートへ送信</div>
@@ -568,9 +568,9 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
                     }`}
                   >
                     {manualSyncMsg.type === 'success' ? (
-                      <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-400" />
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
                     ) : (
-                      <AlertTriangle className="w-4 h-4 flex-shrink-0 text-rose-400" />
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
                     )}
                     <span>{manualSyncMsg.text}</span>
                   </div>
@@ -632,9 +632,9 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
                     }`}
                   >
                     {bootstrapMsg.type === 'success' ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0 text-emerald-400" />
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
                     ) : (
-                      <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
                     )}
                     <span>{bootstrapMsg.text}</span>
                   </div>
@@ -649,7 +649,7 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
                     value={urlInput}
                     onChange={(e) => setUrlInput(e.target.value)}
                     placeholder="https://script.google.com/macros/s/.../exec"
-                    className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                    className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500"
                   />
                   <p className="text-[10px] text-slate-400 mt-1">
                     デプロイ時に発行されたウェブアプリのURLを貼り付けます。
@@ -667,7 +667,7 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
                       value={tokenInput}
                       onChange={(e) => setTokenInput(e.target.value)}
                       placeholder="英数字トークン（例: sc_abcdef123456）"
-                      className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono"
+                      className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500 font-mono"
                     />
                     <Key className="w-3.5 h-3.5 text-slate-500 absolute right-3 top-3.5" />
                   </div>
@@ -687,7 +687,7 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
                       readOnly
                       value={gasConfig.imageFolderId || ''}
                       placeholder="未設定（スプレッドシートの meta_config で設定）"
-                      className="w-full min-h-[44px] bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 placeholder-slate-600 focus:outline-none font-mono cursor-not-allowed select-all"
+                      className="w-full min-h-[44px] bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 placeholder-slate-600 focus:outline-hidden font-mono cursor-not-allowed select-all"
                     />
                     <Folder className="w-3.5 h-3.5 text-slate-500 absolute right-3 top-3.5" />
                   </div>
@@ -702,7 +702,7 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
                       type="checkbox"
                       checked={autoSyncInput}
                       onChange={(e) => setAutoSyncInput(e.target.checked)}
-                      className="rounded bg-slate-900 border-slate-700 text-blue-600 focus:ring-0 w-4 h-4"
+                      className="rounded-sm bg-slate-900 border-slate-700 text-blue-600 focus:ring-0 w-4 h-4"
                     />
                     <span>操作時に自動で同期する</span>
                   </label>
@@ -804,7 +804,7 @@ export const GasSyncModal: React.FC<GasSyncModalProps> = ({ isOpen, onClose }) =
                     </div>
                   </div>
                   <p className="text-[11px] text-slate-400 pl-5">
-                    コピーしたコードをエディタに貼り付けて保存し、関数ドロップダウンで <code className="bg-slate-800 px-1 py-0.5 rounded text-amber-300">setupSpreadsheet</code> を選択して「実行」を押します（着用履歴・奥様NG・断捨離分析シートが自動作成されます）。
+                    コピーしたコードをエディタに貼り付けて保存し、関数ドロップダウンで <code className="bg-slate-800 px-1 py-0.5 rounded-sm text-amber-300">setupSpreadsheet</code> を選択して「実行」を押します（着用履歴・奥様NG・断捨離分析シートが自動作成されます）。
                   </p>
                 </div>
 

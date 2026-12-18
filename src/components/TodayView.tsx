@@ -785,14 +785,14 @@ export const TodayView: React.FC = () => {
       {toastState && (
         <div className="fixed top-16 left-4 right-4 z-50 flex items-center justify-between gap-2 p-3 bg-slate-900/95 border border-blue-500/80 rounded-xl shadow-2xl backdrop-blur-md text-white text-xs sm:text-sm">
           <div className="flex items-center gap-2 min-w-0">
-            <Sparkles className="w-4 h-4 text-amber-400 flex-shrink-0" />
+            <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
             <span className="line-clamp-2">{toastState.message}</span>
           </div>
           {toastState.showOuterwearShortcut && todayRecord && todayShirt && todayPants && (
             <button
               type="button"
               onClick={handleOpenOuterwearPicker}
-              className="min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 flex-shrink-0 transition-colors"
+              className="min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shrink-0 transition-colors"
             >
               ＋🧥 羽織りを足す
             </button>
@@ -839,15 +839,15 @@ export const TodayView: React.FC = () => {
 
       {/* Today's Decision Card (3-Slot Hub: Shirt × Pants ＋ Outerwear) */}
       {todayRecord && todayShirt && todayPants && (
-        <div className="p-2.5 sm:p-3 bg-gradient-to-r from-emerald-950/80 to-slate-900 border border-emerald-600/70 rounded-xl sm:rounded-2xl space-y-2 shadow-md">
+        <div className="p-2.5 sm:p-3 bg-linear-to-r from-emerald-950/80 to-slate-900 border border-emerald-600/70 rounded-xl sm:rounded-2xl space-y-2 shadow-md">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="text-[11px] text-emerald-300 font-bold tracking-wider">
                 本日の決定コーディネート
               </span>
             </div>
-            <span className="text-[10px] bg-emerald-900/60 text-emerald-300 px-2 py-0.5 rounded-md border border-emerald-700/50 flex-shrink-0">
+            <span className="text-[10px] bg-emerald-900/60 text-emerald-300 px-2 py-0.5 rounded-md border border-emerald-700/50 shrink-0">
               {todayRecord.scene === 'office' ? '出社' : '外出'}
             </span>
           </div>
@@ -868,7 +868,7 @@ export const TodayView: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center text-slate-400 font-bold text-xs flex-shrink-0">
+            <div className="flex items-center text-slate-400 font-bold text-xs shrink-0">
               ×
             </div>
 
@@ -890,7 +890,7 @@ export const TodayView: React.FC = () => {
             {/* Slot 3: Outerwear Slot */}
             {showDecisionThirdSlot && (
               <>
-                <div className="flex items-center text-slate-400 font-bold text-xs flex-shrink-0">
+                <div className="flex items-center text-slate-400 font-bold text-xs shrink-0">
                   ＋
                 </div>
                 {todayOuterwear ? (
@@ -916,7 +916,7 @@ export const TodayView: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleClearTodayOuterwear}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center border-l border-amber-500/30 text-slate-300 hover:text-rose-300 hover:bg-rose-950/50 transition-colors flex-shrink-0"
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center border-l border-amber-500/30 text-slate-300 hover:text-rose-300 hover:bg-rose-950/50 transition-colors shrink-0"
                       title="羽織りを解除"
                       aria-label="羽織りを解除"
                     >
@@ -1040,7 +1040,7 @@ export const TodayView: React.FC = () => {
                   className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 text-[11px] font-medium text-slate-300 hover:text-white flex items-center justify-between transition-colors active:scale-[0.99]"
                 >
                   <div className="flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     <span>
                       {showAllMatchingShirts
                         ? '✨ おすすめのトップスに絞る'
@@ -1182,7 +1182,7 @@ export const TodayView: React.FC = () => {
                   className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 border border-slate-700/50 text-[11px] font-medium text-slate-300 hover:text-white flex items-center justify-between transition-colors active:scale-[0.99]"
                 >
                   <div className="flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     <span>
                       {showAllMatchingOuterwears
                         ? '✨ おすすめの羽織りに絞る'

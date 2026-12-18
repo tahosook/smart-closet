@@ -25,7 +25,7 @@ export const FailedDriveUploadBanner: React.FC<FailedDriveUploadBannerProps> = (
     <div className="p-3 bg-amber-950/70 border border-amber-700/80 rounded-xl space-y-2">
       <div className="flex items-center justify-between">
         <span className="text-xs font-bold flex items-center gap-1.5 text-amber-300">
-          <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+          <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
           {hasLocalSavePending
             ? `端末内・ドライブへの画像保存未完了（${failedUploads.length}着）`
             : `Google ドライブへの画像保存未完了（${failedUploads.length}着）`}

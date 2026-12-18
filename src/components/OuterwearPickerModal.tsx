@@ -145,7 +145,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 flex-shrink-0">
+        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
           <h3 id="outerwear-picker-title" className="text-sm font-bold text-white">
             🧥 仕上げの羽織りを1着足す（任意）
           </h3>
@@ -180,13 +180,13 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                   {baseShirt.name}
                 </div>
                 {baseShirt.color && (
-                  <span className="mt-0.5 px-1.5 py-0.5 rounded text-[9px] text-slate-300 bg-slate-950 border border-slate-800">
+                  <span className="mt-0.5 px-1.5 py-0.5 rounded-sm text-[9px] text-slate-300 bg-slate-950 border border-slate-800">
                     🎨 {baseShirt.color}
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center text-slate-500 font-bold text-xs flex-shrink-0">
+              <div className="flex items-center text-slate-500 font-bold text-xs shrink-0">
                 ×
               </div>
 
@@ -204,13 +204,13 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                   {basePants.name}
                 </div>
                 {basePants.color && (
-                  <span className="mt-0.5 px-1.5 py-0.5 rounded text-[9px] text-slate-300 bg-slate-950 border border-slate-800">
+                  <span className="mt-0.5 px-1.5 py-0.5 rounded-sm text-[9px] text-slate-300 bg-slate-950 border border-slate-800">
                     🎨 {basePants.color}
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center text-slate-500 font-bold text-xs flex-shrink-0">
+              <div className="flex items-center text-slate-500 font-bold text-xs shrink-0">
                 ＋
               </div>
 
@@ -236,7 +236,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                       {selectedOuterwear.name}
                     </div>
                     {selectedOuterwear.color && (
-                      <span className="mt-0.5 px-1.5 py-0.5 rounded text-[9px] text-amber-200 bg-slate-950 border border-amber-700/50">
+                      <span className="mt-0.5 px-1.5 py-0.5 rounded-sm text-[9px] text-amber-200 bg-slate-950 border border-amber-700/50">
                         🎨 {selectedOuterwear.color}
                       </span>
                     )}
@@ -262,7 +262,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2 px-0.5">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
-                      <Sparkles className="w-3.5 h-3.5 flex-shrink-0" />
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
                       <span>このコーデにおすすめの羽織り</span>
                     </div>
                     {isUsingTempFallback && (
@@ -337,7 +337,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                     className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800/80 border border-rose-900/40 text-xs font-semibold text-rose-300 flex items-center justify-between transition-colors"
                   >
                     <div className="flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
+                      <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                       <span>🚫 このコーデとNGの羽織り（{ngList.length}着）</span>
                     </div>
                     {showNgOuterwears ? (
@@ -365,7 +365,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                                   currentItemId: outerwear.id,
                                 })
                               }
-                              className="w-11 h-14 rounded-lg overflow-hidden bg-slate-900 border border-slate-800 flex-shrink-0 relative group"
+                              className="w-11 h-14 rounded-lg overflow-hidden bg-slate-900 border border-slate-800 shrink-0 relative group"
                               title={`${outerwear.id} ${outerwear.name} を拡大`}
                               aria-label={`${outerwear.id} ${outerwear.name} を拡大`}
                             >
@@ -375,7 +375,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                                 className="w-full h-full pointer-events-none"
                                 imgClassName="object-contain"
                               />
-                              <span className="flex items-center justify-center absolute bottom-0.5 right-0.5 p-0.5 rounded bg-slate-900/85 text-slate-300">
+                              <span className="flex items-center justify-center absolute bottom-0.5 right-0.5 p-0.5 rounded-sm bg-slate-900/85 text-slate-300">
                                 <Maximize2 className="w-2.5 h-2.5" />
                               </span>
                             </button>
@@ -388,7 +388,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                                   {outerwear.name}
                                 </span>
                                 <span
-                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                                  className={`px-1.5 py-0.5 rounded-sm text-[9px] font-bold border ${
                                     isWifeNg
                                       ? isSelfNg
                                         ? 'bg-amber-900/70 text-amber-200 border-amber-700/60'
@@ -399,7 +399,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                                   {isWifeNg ? (isSelfNg ? '⚠️ 実績NG' : '🚨 奥様NG') : '× 絶対NG'}
                                 </span>
                                 {outerwear.color && (
-                                  <span className="px-1.5 py-0.5 rounded text-[9px] text-slate-300 bg-slate-900 border border-slate-700">
+                                  <span className="px-1.5 py-0.5 rounded-sm text-[9px] text-slate-300 bg-slate-900 border border-slate-700">
                                     🎨 {outerwear.color}
                                   </span>
                                 )}
@@ -426,7 +426,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
                                 }}
                                 className="min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1 transition-colors"
                               >
-                                <Undo2 className="w-3.5 h-3.5 flex-shrink-0" />
+                                <Undo2 className="w-3.5 h-3.5 shrink-0" />
                                 <span>{isSelfNg ? '実績NGを解除する' : '奥様NGを解除する'}</span>
                               </button>
                             </div>
@@ -443,7 +443,7 @@ export const OuterwearPickerModal: React.FC<OuterwearPickerModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-3.5 border-t border-slate-800 bg-slate-900/95 flex items-center gap-2 flex-shrink-0">
+        <div className="p-3.5 border-t border-slate-800 bg-slate-900/95 flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {

@@ -124,7 +124,7 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
             value={optionalNote}
             onChange={(e) => onChangeOptionalNote(e.target.value)}
             placeholder="例: ストレッチあり、麻混で涼しい、ウエストゴム 等（空欄でもOK）"
-            className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+            className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500"
           />
         </div>
 
@@ -242,7 +242,7 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
                     value={manualItemName}
                     onChange={(e) => setManualItemName(e.target.value)}
                     placeholder="指定がなければ写真から自動命名"
-                    className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-blue-500"
+                    className="w-full min-h-[44px] p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-600 focus:outline-hidden focus:border-blue-500"
                   />
                 </div>
 
@@ -282,7 +282,7 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
 
         {activeWifeNgCount > 0 && (
           <div className="p-2.5 bg-rose-950/40 border border-rose-800/40 rounded-xl flex items-center gap-2 text-[11px] text-rose-300">
-            <ShieldCheck className="w-4 h-4 flex-shrink-0 text-rose-400" />
+            <ShieldCheck className="w-4 h-4 shrink-0 text-rose-400" />
             <span>
               登録済みの<strong>奥様NG（{activeWifeNgCount}件）</strong>と競合しないようプロンプトを構築します。
             </span>

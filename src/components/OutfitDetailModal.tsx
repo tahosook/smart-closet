@@ -95,7 +95,7 @@ export const OutfitDetailModal: React.FC<OutfitDetailModalProps> = ({
             <button
               type="button"
               onClick={() => onOpenFullscreen(pairZoomItems, pair.shirt.id)}
-              className="w-full h-36 sm:h-44 rounded-xl overflow-hidden bg-slate-950 mb-2 relative group cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 text-left"
+              className="w-full h-36 sm:h-44 rounded-xl overflow-hidden bg-slate-950 mb-2 relative group cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-blue-500 text-left"
               title={`${pair.shirt.id} ${pair.shirt.name} を全画面で拡大`}
               aria-label={`${pair.shirt.id} ${pair.shirt.name} を全画面で拡大`}
             >
@@ -113,12 +113,12 @@ export const OutfitDetailModal: React.FC<OutfitDetailModalProps> = ({
             </div>
             <div className="flex flex-wrap items-center justify-center gap-1 mt-1.5">
               {pair.shirt.color && (
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-medium text-slate-300 bg-slate-900 border border-slate-700">
+                <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-medium text-slate-300 bg-slate-900 border border-slate-700">
                   🎨 {pair.shirt.color}
                 </span>
               )}
               {shirtMeasurements && (
-                <span className="px-1.5 py-0.5 rounded text-[9px] text-slate-400 bg-slate-900 border border-slate-700">
+                <span className="px-1.5 py-0.5 rounded-sm text-[9px] text-slate-400 bg-slate-900 border border-slate-700">
                   📏 {shirtMeasurements}
                 </span>
               )}
@@ -130,7 +130,7 @@ export const OutfitDetailModal: React.FC<OutfitDetailModalProps> = ({
             <button
               type="button"
               onClick={() => onOpenFullscreen(pairZoomItems, pair.pants.id)}
-              className="w-full h-36 sm:h-44 rounded-xl overflow-hidden bg-slate-950 mb-2 relative group cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500 text-left"
+              className="w-full h-36 sm:h-44 rounded-xl overflow-hidden bg-slate-950 mb-2 relative group cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-left"
               title={`${pair.pants.id} ${pair.pants.name} を全画面で拡大`}
               aria-label={`${pair.pants.id} ${pair.pants.name} を全画面で拡大`}
             >
@@ -148,12 +148,12 @@ export const OutfitDetailModal: React.FC<OutfitDetailModalProps> = ({
             </div>
             <div className="flex flex-wrap items-center justify-center gap-1 mt-1.5">
               {pair.pants.color && (
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-medium text-slate-300 bg-slate-900 border border-slate-700">
+                <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-medium text-slate-300 bg-slate-900 border border-slate-700">
                   🎨 {pair.pants.color}
                 </span>
               )}
               {pantsMeasurements && (
-                <span className="px-1.5 py-0.5 rounded text-[9px] text-slate-400 bg-slate-900 border border-slate-700">
+                <span className="px-1.5 py-0.5 rounded-sm text-[9px] text-slate-400 bg-slate-900 border border-slate-700">
                   📏 {pantsMeasurements}
                 </span>
               )}
@@ -166,7 +166,7 @@ export const OutfitDetailModal: React.FC<OutfitDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenFullscreen(pairZoomItems, outerwear.id)}
-                className="w-full h-36 sm:h-44 rounded-xl overflow-hidden bg-slate-950 mb-2 relative group cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-500 text-left"
+                className="w-full h-36 sm:h-44 rounded-xl overflow-hidden bg-slate-950 mb-2 relative group cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-amber-500 text-left"
                 title={`${outerwear.id} ${outerwear.name} を全画面で拡大`}
                 aria-label={`${outerwear.id} ${outerwear.name} を全画面で拡大`}
               >
@@ -184,12 +184,12 @@ export const OutfitDetailModal: React.FC<OutfitDetailModalProps> = ({
               </div>
               <div className="flex flex-wrap items-center justify-center gap-1 mt-1.5">
                 {outerwear.color && (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-medium text-amber-200 bg-slate-900 border border-amber-700/50">
+                  <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-medium text-amber-200 bg-slate-900 border border-amber-700/50">
                     🎨 {outerwear.color}
                   </span>
                 )}
                 {outerwearMeasurements && (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] text-slate-400 bg-slate-900 border border-slate-700">
+                  <span className="px-1.5 py-0.5 rounded-sm text-[9px] text-slate-400 bg-slate-900 border border-slate-700">
                     📏 {outerwearMeasurements}
                   </span>
                 )}
@@ -210,16 +210,16 @@ export const OutfitDetailModal: React.FC<OutfitDetailModalProps> = ({
             <div className="flex items-center gap-1.5 flex-wrap">
               {ngStatus.isNg ? (
                 ngStatus.isWifeNg ? (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-900/80 text-rose-200 border border-rose-700/60">
+                  <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold bg-rose-900/80 text-rose-200 border border-rose-700/60">
                     🚨 奥様NG
                   </span>
                 ) : (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-950/90 text-rose-300 border border-rose-800/60">
+                  <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold bg-rose-950/90 text-rose-300 border border-rose-800/60">
                     × 絶対NG
                   </span>
                 )
               ) : (
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-950/90 text-amber-300 border border-amber-700/60">
+                <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold bg-amber-950/90 text-amber-300 border border-amber-700/60">
                   🏢 出社対象外
                 </span>
               )}

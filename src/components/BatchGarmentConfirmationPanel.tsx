@@ -70,7 +70,7 @@ export const BatchGarmentConfirmationPanel: React.FC<BatchGarmentConfirmationPan
 
       {totalCount > MAX_BATCH_GARMENTS && (
         <div className="p-2.5 bg-rose-950/80 border border-rose-800 rounded-xl text-xs text-rose-300 flex items-start gap-2">
-          <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400 mt-0.5" />
+          <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
           <span>
             まとめ撮りの上限（最大{MAX_BATCH_GARMENTS}着）を超えています（現在{totalCount}着）。
             チェックを外して{MAX_BATCH_GARMENTS}着以下にするか、JSONを修正してください。
@@ -103,7 +103,7 @@ export const BatchGarmentConfirmationPanel: React.FC<BatchGarmentConfirmationPan
                     type="checkbox"
                     checked={isIncluded}
                     onChange={(e) => onToggleInclude(idx, e.target.checked)}
-                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 bg-slate-900 border-slate-700"
+                    className="w-4 h-4 rounded-sm text-blue-600 focus:ring-3 focus:ring-blue-500 bg-slate-900 border-slate-700"
                   />
                   <span className="text-xs font-bold text-white">
                     この服を登録する（{idx + 1}着目）
@@ -112,18 +112,18 @@ export const BatchGarmentConfirmationPanel: React.FC<BatchGarmentConfirmationPan
 
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {isIncluded && assignedId ? (
-                    <span className="text-xs font-mono font-bold bg-blue-950 text-blue-300 border border-blue-800 px-2 py-0.5 rounded">
+                    <span className="text-xs font-mono font-bold bg-blue-950 text-blue-300 border border-blue-800 px-2 py-0.5 rounded-sm">
                       ID: {assignedId}
                     </span>
                   ) : (
-                    <span className="text-xs font-mono text-slate-500 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded">
+                    <span className="text-xs font-mono text-slate-500 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-sm">
                       （除外中）
                     </span>
                   )}
 
                   {isIncluded && (
                     <span
-                      className={`text-[11px] px-2 py-0.5 rounded font-bold ${
+                      className={`text-[11px] px-2 py-0.5 rounded-sm font-bold ${
                         validation.valid
                           ? isColorValid
                             ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'

@@ -272,7 +272,7 @@ export const MatrixView: React.FC = () => {
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      className={`px-1.5 py-0.5 rounded-sm text-[10px] font-bold ${
                         isSelfNg
                           ? 'bg-amber-950/80 text-amber-300 border border-amber-700/60'
                           : 'bg-rose-950/80 text-rose-300 border border-rose-700/60'
@@ -291,7 +291,7 @@ export const MatrixView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => removeWifeNg(pair.shirtId, pair.pantsId)}
-                  className="min-h-[44px] px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1 flex-shrink-0 transition-colors"
+                  className="min-h-[44px] px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1 shrink-0 transition-colors"
                 >
                   <Undo2 className="w-3.5 h-3.5" />
                   <span>解除する</span>
@@ -307,7 +307,7 @@ export const MatrixView: React.FC = () => {
   return (
     <div className="space-y-6 pb-20">
       {/* 動的ヘッダー */}
-      <div className="p-4 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 border border-slate-700/80 rounded-2xl shadow-xl">
+      <div className="p-4 bg-linear-to-r from-slate-900 via-slate-800 to-slate-900 border border-slate-700/80 rounded-2xl shadow-xl">
         <div className="flex items-center gap-2 text-blue-400 font-bold text-sm mb-1">
           <Grid className="w-4 h-4 text-blue-400" />
           <span>相性マトリクス (Matrix & Insights)</span>
@@ -381,7 +381,7 @@ export const MatrixView: React.FC = () => {
                       <span className="text-[10px] font-normal opacity-80 truncate max-w-[80px]">
                         {item.name}
                       </span>
-                      <span className="text-[10px] bg-amber-950/80 text-amber-300 px-1.5 py-0.5 rounded font-mono">
+                      <span className="text-[10px] bg-amber-950/80 text-amber-300 px-1.5 py-0.5 rounded-sm font-mono">
                         出社◎ {officeRecommendIds.length}着
                       </span>
                     </button>
@@ -420,7 +420,7 @@ export const MatrixView: React.FC = () => {
                       <span className="text-[10px] font-normal opacity-80 truncate max-w-[80px]">
                         {item.name}
                       </span>
-                      <span className="text-[10px] bg-amber-950/80 text-amber-300 px-1.5 py-0.5 rounded font-mono">
+                      <span className="text-[10px] bg-amber-950/80 text-amber-300 px-1.5 py-0.5 rounded-sm font-mono">
                         出社◎ {officeRecommendIds.length}着
                       </span>
                     </button>
@@ -456,7 +456,7 @@ export const MatrixView: React.FC = () => {
                       <span className="text-[10px] font-normal opacity-80 truncate max-w-[80px]">
                         {item.name}
                       </span>
-                      <span className="text-[10px] bg-rose-950/80 text-rose-300 px-1.5 py-0.5 rounded font-mono">
+                      <span className="text-[10px] bg-rose-950/80 text-rose-300 px-1.5 py-0.5 rounded-sm font-mono">
                         NG {ngIds.length}着
                       </span>
                     </button>
@@ -492,14 +492,14 @@ export const MatrixView: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3 p-2.5 bg-slate-800/80 rounded-xl border border-slate-700/70">
-            <div className="w-12 h-14 rounded-lg overflow-hidden bg-slate-950 flex-shrink-0">
+            <div className="w-12 h-14 rounded-lg overflow-hidden bg-slate-950 shrink-0">
               <ItemImage item={selectedFocusItem} showBadge={false} className="w-full h-full" />
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-xs font-bold text-white truncate flex items-center gap-1.5">
                 <span>{selectedFocusItem.name}</span>
                 {selectedFocusItem.isOuterwear && (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
+                  <span className="px-1.5 py-0.5 rounded-sm text-[9px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60">
                     🧥 羽織り
                   </span>
                 )}
@@ -536,7 +536,7 @@ export const MatrixView: React.FC = () => {
                     onClick={() => setSelectedPair({ shirt: shirtObj, pants: pantsObj })}
                     className={`min-h-[44px] p-2 rounded-xl border text-left flex items-center gap-2 transition-transform active:scale-95 ${status.bg}`}
                   >
-                    <div className="w-8 h-8 rounded bg-slate-950 flex-shrink-0 overflow-hidden">
+                    <div className="w-8 h-8 rounded-sm bg-slate-950 shrink-0 overflow-hidden">
                       <ItemImage item={partner} showBadge={false} className="w-full h-full" />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -544,12 +544,12 @@ export const MatrixView: React.FC = () => {
                         <div className="flex items-center gap-1 min-w-0">
                           <span className="text-[10px] font-bold font-mono">{partner.id}</span>
                           {partner.category === 'shirt' && partner.isOuterwear && (
-                            <span className="px-1 py-0.5 rounded text-[8px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60 flex-shrink-0">
+                            <span className="px-1 py-0.5 rounded-sm text-[8px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700/60 shrink-0">
                               🧥 羽織り
                             </span>
                           )}
                         </div>
-                        <span className="text-xs font-bold flex-shrink-0">{status.symbol}</span>
+                        <span className="text-xs font-bold shrink-0">{status.symbol}</span>
                       </div>
                       <div className="text-[9px] truncate opacity-90">{partner.name}</div>
                     </div>
@@ -654,7 +654,7 @@ export const MatrixView: React.FC = () => {
                               className="w-full min-h-[44px] flex flex-col items-center justify-center p-1 rounded-lg hover:bg-slate-800 transition-colors group"
                               title={`${p.name} にフォーカス`}
                             >
-                              <div className="w-10 h-10 rounded overflow-hidden bg-slate-950 mb-1 flex-shrink-0">
+                              <div className="w-10 h-10 rounded-sm overflow-hidden bg-slate-950 mb-1 shrink-0">
                                 <ItemImage item={p} showBadge={false} className="w-full h-full" />
                               </div>
                               <span
@@ -687,7 +687,7 @@ export const MatrixView: React.FC = () => {
                               className="flex items-center gap-1.5 text-left w-full min-h-[44px] p-1 rounded-lg hover:bg-slate-800 transition-colors group"
                               title={`${shirt.name} にフォーカス`}
                             >
-                              <div className="w-8 h-8 rounded overflow-hidden bg-slate-950 flex-shrink-0">
+                              <div className="w-8 h-8 rounded-sm overflow-hidden bg-slate-950 shrink-0">
                                 <ItemImage item={shirt} showBadge={false} className="w-full h-full" />
                               </div>
                               <div className="min-w-0">
@@ -702,7 +702,7 @@ export const MatrixView: React.FC = () => {
                                   {shirt.name.slice(0, 5)}
                                 </span>
                                 {shirt.isOuterwear && (
-                                  <span className="text-[8px] font-bold text-indigo-300 bg-indigo-950/80 px-1 py-0.5 rounded border border-indigo-700/50 block w-fit mt-0.5">
+                                  <span className="text-[8px] font-bold text-indigo-300 bg-indigo-950/80 px-1 py-0.5 rounded-sm border border-indigo-700/50 block w-fit mt-0.5">
                                     🧥
                                   </span>
                                 )}

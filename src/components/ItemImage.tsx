@@ -135,7 +135,7 @@ export const ItemImage: React.FC<ItemImageProps> = ({
         />
       ) : (
         /* Fallback SVG with high fidelity garment silhouette */
-        <div className="w-full h-full flex flex-col items-center justify-center p-2 bg-gradient-to-b from-slate-800 to-slate-900">
+        <div className="w-full h-full flex flex-col items-center justify-center p-2 bg-linear-to-b from-slate-800 to-slate-900">
           <svg viewBox="0 0 100 100" className="w-4/5 h-4/5 max-h-24 drop-shadow-md">
             {item.category === 'shirt' ? (
               <g>
@@ -182,7 +182,7 @@ export const ItemImage: React.FC<ItemImageProps> = ({
       )}
 
       {showBadge && (
-        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wider bg-slate-900/80 backdrop-blur-md text-white border border-slate-700 shadow-sm">
+        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-sm text-[10px] font-bold tracking-wider bg-slate-900/80 backdrop-blur-md text-white border border-slate-700 shadow-xs">
           {item.id}
         </span>
       )}

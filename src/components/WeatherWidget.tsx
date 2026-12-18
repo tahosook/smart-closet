@@ -215,7 +215,7 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({
 
         <button
           onClick={handleCycleCategory}
-          className="min-h-[44px] min-w-[44px] -my-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-blue-950/70 hover:bg-blue-900/80 text-blue-300 border border-blue-800/60 shadow-sm transition-all active:scale-95 flex items-center justify-center gap-1"
+          className="min-h-[44px] min-w-[44px] -my-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-blue-950/70 hover:bg-blue-900/80 text-blue-300 border border-blue-800/60 shadow-xs transition-all active:scale-95 flex items-center justify-center gap-1"
           title="タップで袖丈判定を手動切替"
         >
           <span>{getSleeveText(currentCategory)}</span>

@@ -148,7 +148,7 @@ export const PhotoDraftSection: React.FC<PhotoDraftSectionProps> = ({
 
         {previewDataUrl && (
           <div className="p-3 bg-slate-900/80 rounded-xl border border-slate-700/60 flex items-center gap-3">
-            <div className="w-16 h-20 rounded-lg overflow-hidden bg-slate-950 flex-shrink-0 border border-slate-700">
+            <div className="w-16 h-20 rounded-lg overflow-hidden bg-slate-950 shrink-0 border border-slate-700">
               <img
                 src={previewDataUrl}
                 alt="下書き写真"
@@ -158,11 +158,11 @@ export const PhotoDraftSection: React.FC<PhotoDraftSectionProps> = ({
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs font-bold text-white">下書き写真</span>
-                <span className="text-[10px] bg-sky-950 text-sky-300 border border-sky-800 px-1.5 py-0.5 rounded font-bold">
+                <span className="text-[10px] bg-sky-950 text-sky-300 border border-sky-800 px-1.5 py-0.5 rounded-sm font-bold">
                   下書き1枠保存中
                 </span>
                 {isDraftRestored && (
-                  <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-1.5 py-0.5 rounded font-bold flex items-center gap-1">
+                  <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-1.5 py-0.5 rounded-sm font-bold flex items-center gap-1">
                     <CheckCircle2 className="w-3 h-3 text-emerald-400" />
                     自動復元済
                   </span>
@@ -179,13 +179,13 @@ export const PhotoDraftSection: React.FC<PhotoDraftSectionProps> = ({
                   }`}
                 >
                   {imageUploadStatus.type === 'uploading' && (
-                    <RefreshCw className="w-3 h-3 animate-spin flex-shrink-0" />
+                    <RefreshCw className="w-3 h-3 animate-spin shrink-0" />
                   )}
                   {imageUploadStatus.type === 'success' && (
-                    <CheckCircle2 className="w-3 h-3 flex-shrink-0 text-emerald-400" />
+                    <CheckCircle2 className="w-3 h-3 shrink-0 text-emerald-400" />
                   )}
                   {imageUploadStatus.type === 'error' && (
-                    <AlertCircle className="w-3 h-3 flex-shrink-0 text-amber-400" />
+                    <AlertCircle className="w-3 h-3 shrink-0 text-amber-400" />
                   )}
                   <span>{imageUploadStatus.text}</span>
                 </p>
