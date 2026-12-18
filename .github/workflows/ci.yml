@@ -151,6 +151,16 @@ jobs:
             }
 
             const { owner, repo } = context.repo;
+            const headFullName = context.payload.pull_request?.head?.repo?.full_name;
+            const isForkPr = Boolean(
+              context.payload.pull_request?.head?.repo?.fork ||
+              (headFullName && headFullName !== `${owner}/${repo}`)
+            );
+            if (isForkPr) {
+              core.info('Skipping sticky PR comment for fork pull request (GITHUB_TOKEN is read-only). Summary and artifact remain available on the workflow run.');
+              return;
+            }
+
             const issueNumber = context.issue.number;
             const { data: comments } = await github.rest.issues.listComments({
               owner,
