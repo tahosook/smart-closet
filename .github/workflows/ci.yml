@@ -9,6 +9,8 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -29,7 +31,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: write
+    outputs:
+      skip: ${{ steps.changes.outputs.skip }}
+      evidence_outcome: ${{ steps.evidence.outcome }}
+      artifact_url: ${{ steps.upload-evidence.outputs.artifact-url }}
+      artifact_name: ui-evidence-${{ github.event.pull_request.number || github.run_id }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -96,8 +102,23 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  ui-verify-comment:
+    needs: ui-verify
+    if: always() && github.event_name == 'pull_request' && needs.ui-verify.result != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Download UI evidence summary artifact
+        if: needs.ui-verify.outputs.skip != 'true'
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: ${{ needs.ui-verify.outputs.artifact_name }}
+          pattern: '**/summary.json'
+          path: downloaded-evidence
+
       - name: Publish UI evidence summary and sticky PR comment
-        if: always() && github.event_name == 'pull_request'
         uses: actions/github-script@v7
         with:
           script: |
@@ -105,12 +126,16 @@ jobs:
             const path = require('node:path');
 
             const marker = '<!-- smart-closet-ui-evidence -->';
-            const skipped = '${{ steps.changes.outputs.skip }}' === 'true';
-            const evidenceOutcome = '${{ steps.evidence.outcome }}';
-            const artifactUrl = '${{ steps.upload-evidence.outputs.artifact-url }}';
+            const skipped = '${{ needs.ui-verify.outputs.skip }}' === 'true';
+            const verifyResult = '${{ needs.ui-verify.result }}';
+            const evidenceOutcome = '${{ needs.ui-verify.outputs.evidence_outcome }}';
+            const artifactUrl = '${{ needs.ui-verify.outputs.artifact_url }}';
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
 
-            let bodyLines = [
+            const sanitizeCell = (value) =>
+              String(value ?? '').replace(/[|`\r\n]/g, ' ').trim();
+
+            const bodyLines = [
               marker,
               '### UI Preview Evidence & Layout Guard (`ui-verify`)',
               '',
@@ -119,24 +144,30 @@ jobs:
             if (skipped) {
               bodyLines.push('⏭️ **スキップ（ドキュメント・テンプレートのみの変更）** — `check` ジョブで検証済みのためプレビュー撮影は省略しました。');
             } else {
-              const statusBadge = evidenceOutcome === 'success' ? '✅ **Passed**' : '❌ **Failed**';
+              const passed = verifyResult === 'success' && evidenceOutcome === 'success';
+              const statusBadge = passed ? '✅ **Passed**' : '❌ **Failed**';
               bodyLines.push(`- **結果:** ${statusBadge}`);
               bodyLines.push(`- **証跡ダウンロード (Artifact / 14日保持):** ${artifactUrl ? `[ui-evidence Zip](${artifactUrl})` : `[Workflow Run](${runUrl})`}`);
               bodyLines.push(`- **実行ログ:** [GitHub Actions Run #${context.runNumber}](${runUrl})`);
               bodyLines.push('- **条件:** `vite preview`（`dist/` 実ビルド）・Open-Meteo 固定応答（18℃/長袖推奨）・SVGシルエット描画（実写真・GAS URL・トークンなし）');
               bodyLines.push('');
 
-              const summaryPath = path.resolve(process.cwd(), 'e2e-evidence/summary.json');
-              if (fs.existsSync(summaryPath)) {
+              const candidatePaths = [
+                path.resolve(process.cwd(), 'downloaded-evidence/e2e-evidence/summary.json'),
+                path.resolve(process.cwd(), 'downloaded-evidence/summary.json'),
+              ];
+              const summaryPath = candidatePaths.find((p) => fs.existsSync(p));
+
+              if (summaryPath) {
                 const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
                 bodyLines.push('| 画面 | ビューポート | Console Error | Page Error | 横はみ出し | 最小タップ領域 | スクショファイル |');
                 bodyLines.push('| :--- | :--- | :---: | :---: | :---: | :---: | :--- |');
-                for (const s of summary.screens || []) {
+                for (const s of Array.isArray(summary.screens) ? summary.screens : []) {
                   const minTap = s.minTapTargetWidthPx !== null && s.minTapTargetHeightPx !== null
-                    ? `${s.minTapTargetWidthPx}×${s.minTapTargetHeightPx}px (${s.tapTargetsChecked}件)`
+                    ? `${Number(s.minTapTargetWidthPx)}×${Number(s.minTapTargetHeightPx)}px (${Number(s.tapTargetsChecked)}件)`
                     : '-';
                   bodyLines.push(
-                    `| ${s.label} | \`${s.viewport}\` | ${s.consoleErrors} | ${s.pageErrors} | ${s.horizontalOverflowPx}px | ${minTap} | \`${s.file}\` |`
+                    `| ${sanitizeCell(s.label)} | \`${sanitizeCell(s.viewport)}\` | ${Number(s.consoleErrors)} | ${Number(s.pageErrors)} | ${Number(s.horizontalOverflowPx)}px | ${minTap} | \`${sanitizeCell(s.file)}\` |`
                   );
                 }
               } else {
