@@ -122,8 +122,8 @@ flowchart TD
 依存更新 PR を自動で受け取りつつ既存検証を弱めず安全に運用するため、[.github/dependabot.yml](../.github/dependabot.yml) で以下を構成する。
 
 - **対象・スケジュール・PR 上限:**
-  - `npm`: 週次（月曜 09:00 `Asia/Tokyo`）、`open-pull-requests-limit: 3`。
-  - `github-actions`: 週次（月曜 09:30 `Asia/Tokyo`）、`open-pull-requests-limit: 3`（グループ化せず個別 PR）。
+  - `npm`: 週次（月曜 08:00 `Asia/Tokyo`）、`open-pull-requests-limit: 3`。
+  - `github-actions`: 週次（月曜 08:15 `Asia/Tokyo`）、`open-pull-requests-limit: 3`（グループ化せず個別 PR）。
 - **npm グループ化方針（`minor` / `patch` のみグループ化、`major` は個別 PR）:**
   - `react`: `react`, `react-dom`, `@types/react`, `@types/react-dom`
   - `build-and-styling`: `vite`, `@vitejs/plugin-react`, `vite-plugin-pwa`, `tailwindcss`, `@tailwindcss/vite`
