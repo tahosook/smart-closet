@@ -124,7 +124,7 @@ jobs:
           path: downloaded-evidence
 
       - name: Publish UI evidence summary and sticky PR comment
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           UI_VERIFY_SKIP: ${{ needs.ui-verify.outputs.skip }}
           UI_VERIFY_RESULT: ${{ needs.ui-verify.result }}
