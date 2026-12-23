@@ -116,7 +116,7 @@ jobs:
     steps:
       - name: Download UI evidence summary artifact
         if: needs.ui-verify.outputs.skip != 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: ${{ needs.ui-verify.outputs.artifact_name }}
