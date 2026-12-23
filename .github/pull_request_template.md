@@ -1,3 +1,5 @@
+> ※ Dependabot による自動依存更新 PR は本テンプレートの記入対象外です（CI の `check` / `ui-verify` 通過と差分確認後に手動マージし、自動マージは行いません。詳細は `docs/OPERATIONS.md` §3.6 参照）。
+
 ## Summary
 
 - 
