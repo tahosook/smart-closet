@@ -118,6 +118,32 @@ flowchart TD
 | **四半期ごと（1月・4月・7月・10月の月初）および設定変更時** | **Cloudflare Pages Secrets & スプレッドシート `meta_config` の整合** | 1. Cloudflare Pages (`smart-closet`) の Production Secret（`GAS_WEB_APP_URL`, `GAS_SECRET_TOKEN`, `ALLOWED_EMAILS`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`）が登録・暗号化維持されており、Preview 環境には未登録のままであることを確認。<br/>2. スプレッドシート `meta_config` シートの `secretToken`・`imageFolderId` が意図した正本値と一致しているか確認。<br/>3. クラウド同期モーダルの「☁️ クラウドから設定を自動取得」を実行し、`/api/bootstrap-config` から正常に設定が配布され「今すぐ同期」が成功するか確認。 | 不一致がある場合は §4.1 の手順に従って `meta_config` と Pages Production Secret を揃え、Pages の「Retry deployment」を実行。 |
 | **半年ごと（4月・10月の衣替え・全体見直し時）** | **Access ポリシー & GitHub 連携権限** | 1. Cloudflare Zero Trust > Access > Applications (`smart-closet-production`) の Include ルールが許可メールアドレスのみに限定されているか確認。<br/>2. GitHub App `Cloudflare Workers and Pages` の認可対象リポジトリが `tahosook/smart-closet` のみに限定されているか確認。 | 意図しないアカウントやリポジトリが含まれている場合は即座に削除し、§4.1 の合言葉ローテーションを実施。 |
 
+### 3.6 依存関係の自動更新（Dependabot）と GitHub セキュリティ設定
+依存更新 PR を自動で受け取りつつ既存検証を弱めず安全に運用するため、[.github/dependabot.yml](../.github/dependabot.yml) で以下を構成する。
+
+- **対象・スケジュール・PR 上限:**
+  - `npm`: 週次（月曜 09:00 `Asia/Tokyo`）、`open-pull-requests-limit: 3`。
+  - `github-actions`: 週次（月曜 09:30 `Asia/Tokyo`）、`open-pull-requests-limit: 3`（グループ化せず個別 PR）。
+- **npm グループ化方針（`minor` / `patch` のみグループ化、`major` は個別 PR）:**
+  - `react`: `react`, `react-dom`, `@types/react`, `@types/react-dom`
+  - `build-and-styling`: `vite`, `@vitejs/plugin-react`, `vite-plugin-pwa`, `tailwindcss`, `@tailwindcss/vite`
+  - `dev-tooling`: `typescript`, `@playwright/test`, `@google/clasp`
+  - `ui-icons`: `lucide-react`
+- **不変条件（絶対制約）:**
+  - 既存の検証（`check` の `npm run check` および `ui-verify` の Playwright 実ビルド検証・証跡生成）は Dependabot PR でも一切スキップ・緩和しない。
+  - **自動マージ禁止:** `allow_auto_merge: false` を維持し、auto-merge ワークフローは追加しない。すべての更新 PR は CI 通過後に人間が差分を確認して手動マージする。
+  - `ui-verify-comment` ジョブは Step Summary 出力を常に維持しつつ、Dependabot 初回 PR 等の read-only `GITHUB_TOKEN`（HTTP 403）の場合のみ PR 固定コメントの投稿・更新をスキップして正常終了する（403 以外の API エラーは従来どおり失敗させる）。
+  - ワークフローの `concurrency` により、Dependabot の rebase や連続 push 時は古い `pull_request` ランを自動キャンセルし、`main` push は非キャンセルで完走させる。
+- **GitHub UI チェックリスト（repo ファイル追加だけでは有効化されない項目）:**
+  - **Advanced Security:** `Dependabot alerts` および `Dependabot security updates` を Enable（導入時は未有効のため GitHub UI から有効化する）。
+  - **General:** `Allow auto-merge` が OFF のままであることを確認。
+  - **Actions > General:** `Workflow permissions` が `Read repository contents and packages permissions`、`Allow GitHub Actions to create and approve pull requests` が OFF のままであることを確認。
+  - **Rulesets / Branch Protection（将来導入時）:** required checks は `check` と `ui-verify` のみを対象とし、PR コメント専用ジョブ `ui-verify-comment` は required checks に含めない。
+- **将来の機械的 PR 本文チェック導入時の fail-closed 免除設計基準:**
+  - 現時点で本リポジトリに機械的な PR 本文チェックは未導入のため新設しない。将来導入する場合は、`dependabot[bot]`（`type === 'Bot'`）かつ同一リポジトリ発の `dependabot/*` ブランチであることを検証した上で、以下の **両方** を `git diff --name-status --no-renames -z` の厳密照合で免除対象とする（条件逸脱や取得失敗時は fail-closed で免除しない）:
+    1. `npm` 更新: `dependabot/npm_and_yarn/*` かつ変更がルート直下の `package.json` / `package-lock.json` の `M` 変更のみ。
+    2. `github-actions` 更新: `dependabot/github_actions/*` かつ変更が既存の `.github/workflows/*.yml` の `M` 変更のみ。
+
 ---
 
 ## 4. 運用手順ランブック
@@ -316,3 +342,4 @@ flowchart TD
 - ドキュメント（`docs/`, `README.md`, `AGENTS.md`）・PR テンプレート・CI ワークフロー・テストコードのみの変更。
 - ロジック層（`src/utils/`, `src/hooks/`）のリファクタリングやバグ修正のうち、§5.3 のトリガーに該当しないもの。
 - §5.3 に該当しない UI 調整 PR（Tier 1 の `npm run check` ＋ `npm run test:ui` ＋ プレビュー証跡のみで完結）。
+- Dependabot による自動依存更新 PR（PR テンプレート記入は対象外。CI の `check`・`ui-verify` 通過と差分確認後に手動マージする。ただし `vite-plugin-pwa`・`vite` 等の更新や major 更新で §5.3 トリガー2 の PWA 更新・配信基盤に影響する変更が含まれる場合は、マージ後に例外実機確認を検討する）。
