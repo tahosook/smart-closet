@@ -98,7 +98,7 @@ jobs:
       - name: Upload UI evidence and Playwright report
         id: upload-evidence
         if: always() && steps.changes.outputs.skip != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ui-evidence-${{ github.event.pull_request.number || github.run_id }}
           path: |
