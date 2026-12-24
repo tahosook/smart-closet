@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "sync-images": "bash scripts/sync-images.sh",
     "validate-data": "node scripts/validate-closet.mjs",
+    "validate-site": "node scripts/validate-site.mjs",
     "test-sync": "node --import ./scripts/ts-loader-register.mjs --test scripts/tests/*.test.mjs",
     "check": "npm run validate-data && npm run test-sync && npm run build",
     "capture:evidence": "playwright test e2e/evidence.spec.ts",
