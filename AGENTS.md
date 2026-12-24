@@ -17,7 +17,7 @@ This file serves as the operational contract for AI agents (Antigravity, Codex, 
 - `src/data/`: Master database (`closet.json`).
 - `gas/`: Google Apps Script backend (`Code.gs` Single Source of Truth).
 - `functions/`: Cloudflare Pages Functions (`api/bootstrap-config.ts` runtime secret distribution).
-- `scripts/`: Verification & test suite (`validate-closet.mjs`, `ts-loader-register.mjs`, `ts-loader.mjs`, `tests/` split test suites + `helpers/`, `sync-images.sh`).
+- `scripts/`: Verification & test suite (`validate-closet.mjs`, `validate-site.mjs`, `ts-loader-register.mjs`, `ts-loader.mjs`, `tests/` split test suites + `helpers/`, `sync-images.sh`).
 - `e2e/`: Playwright real-build preview screenshot evidence (`evidence.spec.ts`) and core-flow browser integration tests (`core-flows.spec.ts`).
 
 ### Task-Specific Knowledge Routers (Single Sources of Truth)

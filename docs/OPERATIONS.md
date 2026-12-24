@@ -108,6 +108,7 @@ flowchart TD
 - **PWA 本体の GitHub Pages 公開は廃止維持:** 旧デプロイワークフロー（`.github/workflows/deploy.yml`）による PWA 本体の GitHub Pages 配信は廃止済みであり、PWA 本体は引き続き Cloudflare Pages（`https://smart-closet-djw.pages.dev`）＋ Cloudflare Access でのみ提供する。
 - **公開案内ページとしての運用:** Google OAuth 同意画面が要求する公開ホームページおよびプライバシーポリシーを提供するため、`site/`（`site/index.html`, `site/privacy.html`, `site/icon.svg`）を `.github/workflows/deploy-pages.yml` 経由で GitHub Pages（`https://tahosook.github.io/smart-closet/`）にデプロイする。
 - **公開範囲の原則:** `site/` にはアプリ概要とプライバシーポリシーのみを配置し、PWA 本体・服マスタデータ・個人データ・シークレットは一切含めない。
+- **PR 時の静的検証（デプロイなし）:** `site/**` や検証機構を変更する PR では、読み取り専用ワークフロー（`.github/workflows/site-verify.yml`）が `npm run validate-site`（`scripts/validate-site.mjs`）を実行し、必須ファイル・許可拡張子・HTML 構文・相対リンク整合性・静的セキュリティ・シークレット／メール非含有を検証する（PR ではデプロイを実行せず、`main` 反映時の `.github/workflows/deploy-pages.yml` でもデプロイ直前に同一検証をゲート実行する）。
 
 ### 3.5 インフラ設定の定期再検証ルール
 2026-10-25 の初期構築設定が時間経過や仕様変更でドリフト・失効することを防ぐため、以下のタイミングで設定状態と動作を再検証します。

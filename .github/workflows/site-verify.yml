@@ -1,0 +1,34 @@
+name: Verify Public Site
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'site/**'
+      - 'scripts/validate-site.mjs'
+      - '.github/workflows/site-verify.yml'
+
+permissions: {}
+
+concurrency:
+  group: site-verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site-verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      - name: Validate public site
+        run: node scripts/validate-site.mjs
