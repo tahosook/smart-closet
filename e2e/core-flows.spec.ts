@@ -297,4 +297,167 @@ test.describe('Core UI Integration Flows (Real Build + Browser)', () => {
     expect(tracker.pageErrors).toEqual([]);
     await context.close();
   });
+
+  test('Flow 5: Shopping consultation direct Gemini API, follow-up & error fallbacks (preserve input)', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: MOBILE_VIEWPORT,
+      hasTouch: true,
+      locale: 'ja-JP',
+      timezoneId: 'Asia/Tokyo',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const tracker = attachErrorListeners(page);
+    await setupDeterministicEnv(page);
+
+    let apiCallCount = 0;
+    let nextResponder: (body: { task: string; contents: { role: string; text: string }[]; image?: unknown }) => {
+      status: number;
+      body: Record<string, unknown>;
+    } = () => ({
+      status: 200,
+      body: {
+        ok: true,
+        task: 'shopping_consultation',
+        text: '初回提案: 黒の綺麗めテーパードスラックスを1本買い足すと出社コーデが安定します。',
+        model: 'gemini-helium',
+        finishReason: 'STOP',
+      },
+    });
+
+    await page.route('**/api/gemini', async (route) => {
+      apiCallCount += 1;
+      const reqBody = route.request().postDataJSON();
+      // Verify text-only invariant (no image sent)
+      expect(reqBody.task).toBe('shopping_consultation');
+      expect(reqBody.image).toBeUndefined();
+      const res = nextResponder(reqBody);
+      await route.fulfill({
+        status: res.status,
+        contentType: 'application/json',
+        body: JSON.stringify(res.body),
+      });
+    });
+
+    await page.goto('/');
+    await page.getByRole('navigation', { name: 'メインナビゲーション' }).getByRole('button', { name: '追加・相談' }).click();
+
+    // Free-tier disclosure & copy fallback button must always be visible
+    await expect(page.getByText(/無料枠 Gemini API/)).toBeVisible();
+    await expect(page.getByRole('button', { name: /買い足し相談用プロンプトをコピー/ })).toBeVisible();
+
+    const memoInput = page.locator('#shopping-consultation-memo');
+    await memoInput.fill('出社用パンツを増やしたい');
+
+    // 1. Direct consultation success
+    const directBtn = page.getByRole('button', { name: /Gemini に直接相談する/ });
+    const directBox = await directBtn.boundingBox();
+    expect(directBox && Math.round(directBox.height) >= 44, 'Direct consultation button >= 44px').toBe(true);
+    await directBtn.click();
+
+    await expect(page.getByText(/初回提案: 黒の綺麗めテーパードスラックス/)).toBeVisible();
+    await expect(page.getByText('残り 5 回')).toBeVisible();
+    expect(apiCallCount).toBe(1);
+
+    // 2. Follow-up error (429 quota_exceeded) preserves follow-up input & shows fallback actions
+    nextResponder = () => ({
+      status: 429,
+      body: { ok: false, code: 'quota_exceeded', error: 'quota exceeded' },
+    });
+    const followUpInput = page.locator('#shopping-consultation-followup');
+    await followUpInput.fill('予算は1万円前後');
+    await page.getByRole('button', { name: '送信', exact: true }).click();
+
+    const alertBox = page.getByRole('alert').filter({ hasText: /無料枠上限/ });
+    await expect(alertBox).toBeVisible();
+    await expect(followUpInput).toHaveValue('予算は1万円前後');
+    await expect(memoInput).toHaveValue('出社用パンツを増やしたい');
+    const copyFallbackBtn = alertBox.getByRole('button', { name: /プロンプトをコピーして手動で続行/ });
+    await expect(copyFallbackBtn).toBeVisible();
+
+    // Verify copy fallback includes the failed follow-up question
+    await page.evaluate(() => {
+      let captured = '';
+      Object.defineProperty(window, '__e2e_last_copied', {
+        get: () => captured,
+        configurable: true,
+      });
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text: string) => {
+            captured = text;
+          },
+        },
+        configurable: true,
+      });
+    });
+    await copyFallbackBtn.click();
+    const copiedOn429 = await page.evaluate(
+      () => (window as unknown as { __e2e_last_copied: string }).__e2e_last_copied
+    );
+    expect(copiedOn429).toContain('【私（追質問・未送信）】');
+    expect(copiedOn429).toContain('予算は1万円前後');
+
+    // 3. Retry succeeds with 502 invalid_response fallback first, still preserving input
+    nextResponder = () => ({
+      status: 502,
+      body: { ok: false, code: 'invalid_response', error: 'blocked' },
+    });
+    await alertBox.getByRole('button', { name: '再試行' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: /有効な回答を取得できませんでした/ })).toBeVisible();
+    await expect(followUpInput).toHaveValue('予算は1万円前後');
+
+    // 4. Retry succeeds and appends turn
+    nextResponder = (reqBody) => {
+      expect(reqBody.contents.length).toBe(3);
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          task: 'shopping_consultation',
+          text: '追質問回答: 1万円前後ならウォッシャブル素材の濃色テーパードが最適です。',
+          model: 'gemini-helium',
+          finishReason: 'STOP',
+        },
+      };
+    };
+    await page.getByRole('button', { name: '再試行' }).click();
+    await expect(page.getByText(/追質問回答: 1万円前後ならウォッシャブル素材/)).toBeVisible();
+    await expect(followUpInput).toHaveValue('');
+    await expect(page.getByText('残り 4 回')).toBeVisible();
+    await expect(page.getByRole('button', { name: /この条件をコピーして Gemini アプリで詳しく相談/ })).toBeVisible();
+
+    // 5. Starting a brand-new consultation while existing conversation is shown:
+    //    if the new initial request fails, copy fallback must use the new memo/prompt (not previous conversation).
+    await memoInput.fill('夏用の半袖シャツを探したい');
+    nextResponder = () => ({
+      status: 429,
+      body: { ok: false, code: 'quota_exceeded', error: 'quota exceeded' },
+    });
+    await page.getByRole('button', { name: /現在のメモで新しく直接相談/ }).click();
+    const newConsultAlert = page.getByRole('alert').filter({ hasText: /無料枠上限/ });
+    await expect(newConsultAlert).toBeVisible();
+    await newConsultAlert.getByRole('button', { name: /プロンプトをコピーして手動で続行/ }).click();
+    const copiedNewConsult = await page.evaluate(
+      () => (window as unknown as { __e2e_last_copied: string }).__e2e_last_copied
+    );
+    expect(copiedNewConsult).toContain('夏用の半袖シャツを探したい');
+    expect(copiedNewConsult).not.toContain('追質問回答: 1万円前後ならウォッシャブル素材');
+
+    // Check no horizontal overflow on mobile after rendering conversation
+    const overflow = await page.evaluate(() =>
+      Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+    );
+    expect(overflow).toBe(0);
+
+    // Filter only unexpected console errors (429/502 fulfilled above log network errors in Chromium)
+    const unexpectedConsoleErrors = tracker.consoleErrors.filter(
+      (msg) => !msg.includes('/api/gemini') && !msg.includes('status of 429') && !msg.includes('status of 502')
+    );
+    expect(tracker.pageErrors).toEqual([]);
+    expect(unexpectedConsoleErrors).toEqual([]);
+    await context.close();
+  });
 });
