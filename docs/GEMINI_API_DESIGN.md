@@ -115,7 +115,7 @@ flowchart TD
 - **リクエスト構造（論理仕様）:**
   - `task`: `'shopping_consultation' | 'single_registration'`（許可タスク種別をホワイトリスト制限）
   - `contents`: 会話ターン配列（単一登録は 1 ターン固定、買い足し相談はマルチターン履歴の最大ターン数上限あり・例: 最大 6 ターン / 12 メッセージ）
-  - `image`（`single_registration` 時のみ任意）: `{ mimeType: 'image/jpeg', base64Data: string }`（他 MIME タイプや上限超過サイズを拒否）
+  - `image`（`single_registration` 時は**必須**、`shopping_consultation` 時は**禁止／送信不可**）: `{ mimeType: 'image/jpeg', base64Data: string }`（`single_registration` での欠落・空データ、`shopping_consultation` での添付、非 `image/jpeg`、上限超過サイズは `invalid_request` として Fail-Closed で拒否）
 - **サーバー側で強制する制約（クライアントからの上書き不可）:**
   1. **モデルホワイトリスト:** クライアントにモデル指定を許さず、サーバー環境変数 `GEMINI_MODEL`（および許可モデル一覧）のみを使用。無料枠プレビューモデルの ID 変更・廃止時も環境変数更新＋再デプロイで追従可能にする。
   2. **検索グラウンディング完全無効化:** `tools` に `google_search` 等を一切設定せず、クライアントからの `tools` 指定も受け付けない。
@@ -126,12 +126,12 @@ flowchart TD
      - `unauthorized`（401 / 403: Access セッション切れ・許可外メール）
      - `quota_exceeded`（429: 無料枠 RPM / RPD 超過）
      - `upstream_unavailable`（502 / 503 / 504: Gemini 側混雑・タイムアウト）
-     - `invalid_request`（400 / 413: サイズ超過・形式不正）
+     - `invalid_request`（400 / 413: サイズ超過・形式不正・`single_registration` での `image` 欠落・`shopping_consultation` での `image` 添付）
      - `invalid_response`（502: 応答テキスト欠落・安全フィルタ停止等）
 
 ### 2.5 写真送信（`inlineData`）の仕様と注意点
 
-- **画像ソースの再利用:** [src/utils/imageProcessor.ts](../src/utils/imageProcessor.ts) の `processGarmentImage(file, 1200, 0.85)` で生成済み・専用下書き枠に保存済みの `previewDataUrl` から純粋 Base64 を抽出して送信する（新規変換パイプライン不要）。
+- **画像ソースの再利用:** [src/utils/imageProcessor.ts](../src/utils/imageProcessor.ts) の `processGarmentImage(file, 1200, 0.85)` で生成済み・専用下書き枠に保存済みの `previewDataUrl` から純粋 Base64 を抽出して送信する（新規変換パイプライン不要）。単一登録の自動解析は下書き写真が選択されている場合のみ実行可能とし、未選択時は実行を無効化して写真選択を案内する。
 - **解像度方針:** A4 白用紙（210×297mm）の輪郭・ホワイトバランス補正・13 色境界判定・`cropBox` 座標（`0..1000`）の精度維持のため、単一登録の現行解像度（長辺 1200px, JPEG 0.85）を落とさずに送信する。
 - **検証ゲートの維持:** Gemini API から返却された JSON は絶対にストアへ直接保存せず、Step 3 の `jsonInput` へ自動展開して既存の `parseSyncInputJson`・`validateSingleClosetItem`・色未確定警告（`appendUnconfirmedColorNote`）・3:4 切り抜きプレビュー＆切り抜き ON/OFF トグル・手動微修正を通過させてからユーザーが明示的に保存する。
 - **二重送信防止:** リクエスト実行中はボタンを無効化し、`AbortController` によるキャンセル・タイムアウト制御と、ページ離脱／モード切替時の進行中結果破棄を行う。
@@ -216,7 +216,8 @@ Cloudflare Pages（`smart-closet`）の **Production 環境のみ** に以下を
 | **オフライン（`navigator.onLine === false`）** | 「オフラインのため自動解析は利用できません。コピー方式をご利用ください」 | 通信を発行せず即座にコピーボタンを提示 |
 | **無料枠クォータ超過（429 `quota_exceeded`）** | 「Gemini API の無料枠上限に達しました。しばらく待つか、プロンプトをコピーして Gemini アプリで続行してください」 | 同カード内に「📋 プロンプトをコピーして手動で続行」ボタンを即時表示 |
 | **Access 認証切れ（401 / 403 `unauthorized`）** | 「ログインセッションの期限が切れています。ページを再読み込みして再ログインしてください」 | 再読み込み案内 ＋ コピー方式ボタンを表示（下書き写真は IndexedDB に保持） |
-| **混雑・タイムアウト・通信障害（502/503/504 / Abort）** | 「Gemini との通信がタイムアウトまたは混雑しています。再試行するかコピー方式をご利用ください」 | 「再試行」ボタン ＋ 「📋 プロンプトをコピー」ボタンを並置 |
+| **混雑・タイムアウト・通信障害（502/503/504 `upstream_unavailable` / Abort）** | 「Gemini との通信がタイムアウトまたは混雑しています。再試行するかコピー方式をご利用ください」 | 「再試行」ボタン ＋ 「📋 プロンプトをコピー」ボタンを並置 |
+| **有効な応答の欠落・異常停止（502 `invalid_response`：応答テキスト欠落・安全フィルタ停止・出力途切れ等）** | 「Gemini から有効な回答を取得できませんでした。再試行するか、プロンプトをコピーして Gemini アプリで続行してください」 | 入力（下書き写真・補足メモ・相談メモ・会話履歴）を保持し、単一登録時は `jsonInput` を破損値で上書きせず、「再試行」ボタン ＋ 「📋 プロンプトをコピー」ボタンを表示 |
 | **JSON 構文・スキーマ検証失敗（単一登録）** | 「Gemini の回答に一部不備がありました。下で内容を確認・修正するか、コピー方式でやり直してください」 | 生レスポンスを Step 3 の `jsonInput` に展開し、手動微修正・再実行・コピー方式のいずれでも続行可能にする |
 | **買い足し相談で実売商品を検索したい場合** | 相談結果カード下部に常設導線を表示 | 「📋 この条件をコピーして Gemini アプリで詳しく相談（商品検索など）」を常時配置 |
 
