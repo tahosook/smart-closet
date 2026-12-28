@@ -1,0 +1,103 @@
+import type { GeminiContentTurn } from './geminiClient';
+
+/**
+ * 買い足し相談の最大メッセージ数（functions/api/gemini.ts の MAX_CONSULTATION_TURNS と一致）。
+ * 初回 [user, model] + 追質問最大 5 往復 = 計 12 メッセージ（最大 6 往復）。
+ */
+export const MAX_CONSULTATION_MESSAGES = 12;
+
+export interface ConsultationDisplayMessage {
+  role: 'user' | 'model';
+  text: string;
+}
+
+export const DEFAULT_INITIAL_CONSULTATION_SUMMARY =
+  '現在のワードローブ（相性・着用実績・奥様NG傾向）をもとに、おすすめの買い足し候補を提案してください。';
+
+/**
+ * 初回の完全プロンプトから送信用会話ターン配列を生成する純粋関数。
+ */
+export function createInitialConsultationTurns(promptText: string): GeminiContentTurn[] {
+  return [{ role: 'user', text: promptText }];
+}
+
+/**
+ * 画面表示用の初回ユーザーメッセージ要約を返す純粋関数。
+ * 長大なプロンプト全文の代わりに相談メモ（未入力時は既定の案内文）を表示する。
+ */
+export function createInitialDisplayMessage(userMemo: string): ConsultationDisplayMessage {
+  const trimmed = userMemo.trim();
+  return {
+    role: 'user',
+    text: trimmed || DEFAULT_INITIAL_CONSULTATION_SUMMARY,
+  };
+}
+
+/**
+ * 追質問ターンを既存会話へ追加できるか検証し、可能であれば新しい配列を返す純粋関数。
+ */
+export function appendFollowUpTurn(
+  turns: GeminiContentTurn[],
+  followUpText: string
+): GeminiContentTurn[] | null {
+  const trimmed = followUpText.trim();
+  if (!trimmed || turns.length === 0) {
+    return null;
+  }
+  const lastTurn = turns[turns.length - 1];
+  if (lastTurn.role !== 'model') {
+    return null;
+  }
+  if (turns.length + 1 > MAX_CONSULTATION_MESSAGES) {
+    return null;
+  }
+  return [...turns, { role: 'user', text: trimmed }];
+}
+
+/**
+ * モデル応答を会話ターン配列へ追加する純粋関数。
+ */
+export function appendModelReply(
+  turns: GeminiContentTurn[],
+  replyText: string
+): GeminiContentTurn[] {
+  return [...turns, { role: 'model', text: replyText }];
+}
+
+/**
+ * 残り追質問可能回数（往復数）を算出する純粋関数。
+ */
+export function getRemainingFollowUpCount(turns: GeminiContentTurn[]): number {
+  if (turns.length === 0) return 0;
+  return Math.max(0, Math.floor((MAX_CONSULTATION_MESSAGES - turns.length) / 2));
+}
+
+/**
+ * 追質問を送信可能な状態かどうかを判定する純粋関数。
+ */
+export function canSendFollowUp(turns: GeminiContentTurn[]): boolean {
+  if (turns.length === 0) return false;
+  if (turns[turns.length - 1].role !== 'model') return false;
+  return getRemainingFollowUpCount(turns) > 0;
+}
+
+/**
+ * コピー方式フォールバック／Gemini アプリ移行用のテキストを組み立てる純粋関数。
+ * 会話開始前や初回未応答時はプロンプト全文をそのまま返し、追質問済みの場合は履歴を末尾に添える。
+ */
+export function formatConsultationHistoryForCopy(params: {
+  basePrompt: string;
+  displayMessages: ConsultationDisplayMessage[];
+}): string {
+  const { basePrompt, displayMessages } = params;
+  if (displayMessages.length <= 1) {
+    return basePrompt;
+  }
+
+  const historyLines = displayMessages.slice(1).map((msg) => {
+    const speaker = msg.role === 'user' ? '私（追質問）' : 'Gemini（直前の回答）';
+    return `【${speaker}】\n${msg.text}`;
+  });
+
+  return `${basePrompt}\n\n---\n### ここまでの相談履歴（続きから相談したい場合）\n${historyLines.join('\n\n')}`;
+}
