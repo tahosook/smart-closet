@@ -104,6 +104,15 @@ export function scanFilesForSecrets(targetPaths, errors) {
   }
 }
 
+export function collectRootEnvFiles(projectRootDir = projectRoot) {
+  if (!fs.existsSync(projectRootDir)) return [];
+  return fs
+    .readdirSync(projectRootDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /^\.env(?:\..+)?$/.test(entry.name))
+    .map((entry) => path.join(projectRootDir, entry.name))
+    .sort();
+}
+
 export function validateDocLinksAndPaths(docPath, content, projectRootDir) {
   const fileErrors = [];
   const relDoc = path.relative(projectRootDir, docPath);
@@ -315,8 +324,7 @@ export function runValidation() {
     path.join(projectRoot, 'scripts'),
     path.join(projectRoot, 'docs'),
     path.join(projectRoot, 'site'),
-    path.join(projectRoot, '.env'),
-    path.join(projectRoot, '.env.production'),
+    ...collectRootEnvFiles(projectRoot),
     path.join(projectRoot, 'README.md'),
     path.join(projectRoot, 'AGENTS.md'),
   ], errors);

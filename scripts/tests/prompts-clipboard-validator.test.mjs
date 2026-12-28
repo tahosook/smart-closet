@@ -17,6 +17,7 @@ import {
 import {
   validateDocLinksAndPaths,
   collectDocFilesToVerify,
+  collectRootEnvFiles,
   scanFilesForSecrets,
 } from '../validate-closet.mjs';
 import { projectRoot, getClosetFixture } from './helpers/gas-test-helpers.mjs';
@@ -484,13 +485,19 @@ describe('Shopping Consultation Prompt, Clipboard & Repo Validator Guards', () =
       assert.ok(apiKeyErrors[0].includes('[Secret Guard]'));
       assert.ok(apiKeyErrors[0].includes('AIza...'));
 
-      const tmpDotEnv = path.join(tmpRoot, '.env');
-      const tmpDotEnvProd = path.join(tmpRoot, '.env.production');
-      fs.writeFileSync(tmpDotEnv, `GEMINI_API_KEY=${fakeGoogleApiKey}\n`, 'utf-8');
-      fs.writeFileSync(tmpDotEnvProd, `GEMINI_API_KEY=${fakeGoogleApiKey}\n`, 'utf-8');
+      const envFileNames = ['.env', '.env.development', '.env.local', '.env.production', '.env.production.local'];
+      for (const name of envFileNames) {
+        fs.writeFileSync(path.join(tmpRoot, name), `GEMINI_API_KEY=${fakeGoogleApiKey}\n`, 'utf-8');
+      }
+      fs.writeFileSync(path.join(tmpRoot, '.envrc'), `GEMINI_API_KEY=${fakeGoogleApiKey}\n`, 'utf-8');
+      const collectedEnvFiles = collectRootEnvFiles(tmpRoot);
+      assert.deepEqual(
+        collectedEnvFiles.map((p) => path.basename(p)),
+        envFileNames
+      );
       const envErrors = [];
-      scanFilesForSecrets([tmpDotEnv, tmpDotEnvProd], envErrors);
-      assert.equal(envErrors.length, 2);
+      scanFilesForSecrets(collectedEnvFiles, envErrors);
+      assert.equal(envErrors.length, envFileNames.length);
       assert.ok(envErrors.every((e) => e.includes('[Secret Guard]') && e.includes('AIza...')));
 
       const realRepoErrors = [];
@@ -502,8 +509,7 @@ describe('Shopping Consultation Prompt, Clipboard & Repo Validator Guards', () =
           path.join(projectRoot, 'scripts'),
           path.join(projectRoot, 'docs'),
           path.join(projectRoot, 'site'),
-          path.join(projectRoot, '.env'),
-          path.join(projectRoot, '.env.production'),
+          ...collectRootEnvFiles(projectRoot),
         ],
         realRepoErrors
       );
