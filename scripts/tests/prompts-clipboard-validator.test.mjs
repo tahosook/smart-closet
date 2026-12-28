@@ -475,9 +475,28 @@ describe('Shopping Consultation Prompt, Clipboard & Repo Validator Guards', () =
       assert.equal(scriptErrors.length, 1);
       assert.ok(scriptErrors[0].includes('[Secret Guard]'));
 
+      const fakeGoogleApiKey = 'AIza' + 'B'.repeat(35);
+      const tmpApiKeyFile = path.join(tmpScriptsDir, 'gemini-key.mjs');
+      fs.writeFileSync(tmpApiKeyFile, `const apiKey = '${fakeGoogleApiKey}';`, 'utf-8');
+      const apiKeyErrors = [];
+      scanFilesForSecrets([tmpApiKeyFile], apiKeyErrors);
+      assert.equal(apiKeyErrors.length, 1);
+      assert.ok(apiKeyErrors[0].includes('[Secret Guard]'));
+      assert.ok(apiKeyErrors[0].includes('AIza...'));
+
       const realRepoErrors = [];
-      scanFilesForSecrets([path.join(projectRoot, 'gas'), path.join(projectRoot, 'scripts')], realRepoErrors);
-      assert.equal(realRepoErrors.length, 0, `Real gas/ and scripts/ must pass Secret Guard: ${JSON.stringify(realRepoErrors)}`);
+      scanFilesForSecrets(
+        [
+          path.join(projectRoot, 'src'),
+          path.join(projectRoot, 'functions'),
+          path.join(projectRoot, 'gas'),
+          path.join(projectRoot, 'scripts'),
+          path.join(projectRoot, 'docs'),
+          path.join(projectRoot, 'site'),
+        ],
+        realRepoErrors
+      );
+      assert.equal(realRepoErrors.length, 0, `Real repo directories must pass Secret Guard: ${JSON.stringify(realRepoErrors)}`);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

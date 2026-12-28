@@ -17,6 +17,7 @@ const escapeHatchRegex = /@ts-ignore|@ts-nocheck|eslint-disable/;
 const realGasUrlRegex = /https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec/;
 const realSecretTokenRegex = /sc_[0-9a-f]{32}/;
 const realGoogleOAuthClientSecretRegex = /GOCSPX-[A-Za-z0-9_-]{20,}/;
+const realGoogleApiKeyRegex = /AIza[0-9A-Za-z_-]{35}/;
 
 export const allowedNonexistentPaths = new Set(['public/images/', '/images/<ID>.jpg', '/images/{ID}.jpg']);
 
@@ -92,6 +93,9 @@ export function scanFilesForSecrets(targetPaths, errors) {
       }
       if (realGoogleOAuthClientSecretRegex.test(content)) {
         errors.push(`[Secret Guard] Forbidden Google OAuth Client Secret (GOCSPX-...) found in ${relPath}. OAuth credentials must never be committed to repository.`);
+      }
+      if (realGoogleApiKeyRegex.test(content)) {
+        errors.push(`[Secret Guard] Forbidden Google API key (AIza...) found in ${relPath}. API keys must be stored in Cloudflare Pages Secret, not committed to repository.`);
       }
     }
   }

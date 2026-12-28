@@ -16,7 +16,7 @@ This file serves as the operational contract for AI agents (Antigravity, Codex, 
 - `src/types/`: Pure TypeScript domain interfaces (`closet.ts`, zero runtime exports or `src/utils/*` dependencies).
 - `src/data/`: Master database (`closet.json`).
 - `gas/`: Google Apps Script backend (`Code.gs` Single Source of Truth).
-- `functions/`: Cloudflare Pages Functions (`api/bootstrap-config.ts` runtime secret distribution).
+- `functions/`: Cloudflare Pages Functions (`api/bootstrap-config.ts` runtime secret distribution; planned `/api/gemini` proxy per [docs/GEMINI_API_DESIGN.md](docs/GEMINI_API_DESIGN.md)).
 - `scripts/`: Verification & test suite (`validate-closet.mjs`, `validate-site.mjs`, `ts-loader-register.mjs`, `ts-loader.mjs`, `tests/` split test suites + `helpers/`, `sync-images.sh`).
 - `e2e/`: Playwright real-build preview screenshot evidence (`evidence.spec.ts`) and core-flow browser integration tests (`core-flows.spec.ts`).
 
@@ -26,12 +26,19 @@ This file serves as the operational contract for AI agents (Antigravity, Codex, 
 - **Wardrobe & Styling Rules:** Consult [docs/STYLING_RULES.md](docs/STYLING_RULES.md) for 40s male color/pattern criteria and bias analysis.
 - **Wardrobe Addition Skill:** Follow [.agents/skills/manage-wardrobe/SKILL.md](.agents/skills/manage-wardrobe/SKILL.md) when adding/editing clothes.
 - **Infrastructure & Operations:** Consult [docs/OPERATIONS.md](docs/OPERATIONS.md) for Cloudflare Access, OAuth, secret rotation, GAS redeployment, and verification layers / device check criteria (§5).
+- **Gemini API Free-Tier Adoption Design:** Consult [docs/GEMINI_API_DESIGN.md](docs/GEMINI_API_DESIGN.md) for the approved phased plan (PR 1–4), Pages Functions proxy (`/api/gemini`), free-tier data handling disclosures, and copy-workflow fallbacks.
 - **PR Review Arenas:** Repository PR reviews are conducted in the ChatGPT project `smart-closet` and the Grok project `smart-closet`.
 
 ## 3. Architecture Invariants & Absolute Constraints
-1. **Serverless Frontend & Human-in-the-Loop AI:**
-   - **Never implement code that calls paid backend servers or external LLM APIs (e.g. Gemini API) directly from the client.**
-   - Wardrobe additions and matrix recalculations use a Human-in-the-loop workflow: prompt generation -> user submits to Gemini -> imported JSON committed to `src/data/closet.json`.
+1. **Frontend API-Keyless, Optional Free-Tier Gemini Proxy & Human-in-the-Loop AI:**
+   - **Never call external LLM APIs directly from the browser client or store LLM API keys in browser storage (`localStorage`, `IndexedDB`), sync payloads, backups, or Git.**
+   - **Allowed Optional Integration (per [docs/GEMINI_API_DESIGN.md](docs/GEMINI_API_DESIGN.md)):** Only for **shopping consultation** (text-only) and **single garment registration** (required 1 JPEG photo), optional Gemini API calls are permitted strictly when **all** of the following conditions hold:
+     1. Routed through the authenticated Cloudflare Pages Functions proxy (`/api/gemini`, Production Secret `GEMINI_API_KEY` only; Preview returns Fail-Closed `404`).
+     2. Uses a **Google AI Studio Free Tier project with no Cloud Billing attached** (hard zero-billing guarantee; search grounding disabled on the server).
+     3. Explicit user opt-in action only (never automatic/background), with free-tier data-usage disclosure visible in the UI.
+     4. **Copy-workflow fallback** remains permanently available alongside the API action, reusing `src/utils/prompts.ts` as the single source of truth and passing registration JSON through existing Step 3 validation gates.
+     5. **Zero interference with Morning Mode (`0ms` local decision invariant).**
+   - **Copy Workflow Retained:** Batch registration (up to 3 garments) and Wardrobe Rebuild (quick & full) continue to use the Human-in-the-loop copy workflow (`prompt generation -> user submits to Gemini -> imported JSON committed/merged`).
 2. **Local-First & Optional GAS Cloud Synchronization:**
    - **0-Second Decision Rule:** Morning decisions, wear recording, and recommendations operate locally via `localStorage` and memory with **0ms latency**. UI is never blocked by network calls.
    - **Cloud Sync (Auto & Manual):** Multi-device synchronization with Google Apps Script (`gas/Code.gs`) Web App has auto-sync (`gasConfig.autoSync`) enabled by default. When enabled, local modifications trigger non-blocking background pushes, and automatic synchronization runs on app launch, reconnect (online), and tab visibility return (pushes uncommitted changes if dirty, otherwise pulls). Manual sync ("今すぐ同期") coexists alongside auto-sync, and auto-sync can be toggled off in cloud settings.
