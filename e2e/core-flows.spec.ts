@@ -345,7 +345,7 @@ test.describe('Core UI Integration Flows (Real Build + Browser)', () => {
     await page.getByRole('navigation', { name: 'メインナビゲーション' }).getByRole('button', { name: '追加・相談' }).click();
 
     // Free-tier disclosure & copy fallback button must always be visible
-    await expect(page.getByText(/無料枠 Gemini API/)).toBeVisible();
+    await expect(page.getByText(/「Gemini に直接相談」では.*無料枠 Gemini API/)).toBeVisible();
     await expect(page.getByRole('button', { name: /買い足し相談用プロンプトをコピー/ })).toBeVisible();
 
     const memoInput = page.locator('#shopping-consultation-memo');
@@ -455,6 +455,149 @@ test.describe('Core UI Integration Flows (Real Build + Browser)', () => {
     // Filter only unexpected console errors (429/502 fulfilled above log network errors in Chromium)
     const unexpectedConsoleErrors = tracker.consoleErrors.filter(
       (msg) => !msg.includes('/api/gemini') && !msg.includes('status of 429') && !msg.includes('status of 502')
+    );
+    expect(tracker.pageErrors).toEqual([]);
+    expect(unexpectedConsoleErrors).toEqual([]);
+    await context.close();
+  });
+
+  test('Flow 6: Single garment registration Gemini API (photo required, Step 3 handoff, fallbacks & batch untouched)', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: MOBILE_VIEWPORT,
+      hasTouch: true,
+      locale: 'ja-JP',
+      timezoneId: 'Asia/Tokyo',
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    const tracker = attachErrorListeners(page);
+    await setupDeterministicEnv(page);
+
+    let nextResponder: (reqBody: {
+      task: string;
+      contents: { role: string; text: string }[];
+      image?: { mimeType: string; base64Data: string };
+    }) => { status: number; body: Record<string, unknown> } = () => ({
+      status: 502,
+      body: { ok: false, code: 'invalid_response', error: 'blocked' },
+    });
+
+    let callCount = 0;
+    await page.route('**/api/gemini', async (route) => {
+      callCount += 1;
+      const reqBody = route.request().postDataJSON();
+      expect(reqBody.task).toBe('single_registration');
+      expect(reqBody.contents.length).toBe(1);
+      expect(reqBody.image?.mimeType).toBe('image/jpeg');
+      expect(typeof reqBody.image?.base64Data).toBe('string');
+      expect(reqBody.image.base64Data.length).toBeGreaterThan(0);
+      expect(reqBody.image.base64Data.startsWith('data:')).toBe(false);
+      const res = nextResponder(reqBody);
+      await route.fulfill({
+        status: res.status,
+        contentType: 'application/json',
+        body: JSON.stringify(res.body),
+      });
+    });
+
+    await page.goto('/');
+    await page.getByRole('navigation', { name: 'メインナビゲーション' }).getByRole('button', { name: '追加・相談' }).click();
+
+    // 1. Single mode without photo: button disabled & disclosure visible
+    const analyzeBtn = page.getByRole('button', { name: /Gemini で自動解析する/ });
+    await expect(analyzeBtn).toBeVisible();
+    await expect(analyzeBtn).toBeDisabled();
+    await expect(page.getByText(/服の写真 1 枚/)).toBeVisible();
+    await expect(page.getByText(/Step 1 で服の写真を選択すると自動解析を実行できます/)).toBeVisible();
+
+    // 2. Batch mode hides direct API analysis button (copy workflow retained)
+    await page.getByRole('button', { name: /まとめ撮り一括登録/ }).click();
+    await expect(page.getByRole('button', { name: /Gemini で自動解析する/ })).toHaveCount(0);
+    await page.getByRole('button', { name: /1着ずつ登録/ }).click();
+    await expect(page.getByRole('button', { name: /Gemini で自動解析する/ })).toBeVisible();
+
+    // 3. Select a tiny test image (converted to JPEG by processGarmentImage)
+    const tinyPngBuffer = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64'
+    );
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'shirt.png',
+      mimeType: 'image/png',
+      buffer: tinyPngBuffer,
+    });
+    await expect(page.getByText('下書き写真')).toBeVisible();
+    await expect(analyzeBtn).toBeEnabled();
+    const analyzeBox = await analyzeBtn.boundingBox();
+    expect(analyzeBox && Math.round(analyzeBox.height) >= 44, 'Analyze button >= 44px').toBe(true);
+
+    // Seed existing jsonInput text to verify 502 invalid_response does NOT overwrite it
+    const step3Textarea = page.locator('textarea').first();
+    await step3Textarea.fill('{"keep":"existing"}');
+
+    // 4. 502 invalid_response preserves existing jsonInput
+    await analyzeBtn.click();
+    await expect(page.getByRole('alert').filter({ hasText: /有効な回答を取得できませんでした/ })).toBeVisible();
+    await expect(step3Textarea).toHaveValue('{"keep":"existing"}');
+    expect(callCount).toBe(1);
+
+    // 5. Malformed JSON response expands raw text into Step 3 for manual correction
+    nextResponder = () => ({
+      status: 200,
+      body: {
+        ok: true,
+        task: 'single_registration',
+        text: '{"broken": true',
+        model: 'gemini-helium',
+        finishReason: 'STOP',
+      },
+    });
+    await page.getByRole('button', { name: '再試行' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: /一部不備がありました/ })).toBeVisible();
+    await expect(step3Textarea).toHaveValue('{"broken": true');
+
+    // 6. Valid single garment JSON populates Step 3 confirmation panel (without auto-saving)
+    const validGarmentJson = JSON.stringify({
+      id: 'S10',
+      category: 'shirt',
+      name: 'テスト濃紺ブロードシャツ',
+      color: '濃紺',
+      isOuterwear: false,
+      imageUrl: '/images/S10.jpg',
+      seasonSleeve: '長袖・通年',
+      dressScore: 4.0,
+      comfortScore: 4.0,
+      officeRecommendIds: ['P3'],
+      remoteRecommendIds: ['P9'],
+      ngIds: [],
+      ngReason: 'なし',
+      notes: 'API自動解析テスト',
+    });
+    nextResponder = () => ({
+      status: 200,
+      body: {
+        ok: true,
+        task: 'single_registration',
+        text: validGarmentJson,
+        model: 'gemini-helium',
+        finishReason: 'STOP',
+      },
+    });
+    await page.getByRole('button', { name: '再試行' }).click();
+    await expect(page.getByText(/解析結果を Step 3 に読み込みました/)).toBeVisible();
+    await expect(page.getByText(/取り込み内容の確認・微修正 \(ID: S10\)/)).toBeVisible();
+    // Verify not auto-committed (still 24 active items shown in consultation badge)
+    await expect(page.getByText('現在24着（シャツ9・パンツ15）')).toBeVisible();
+
+    const overflow = await page.evaluate(() =>
+      Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
+    );
+    expect(overflow).toBe(0);
+
+    const unexpectedConsoleErrors = tracker.consoleErrors.filter(
+      (msg) => !msg.includes('/api/gemini') && !msg.includes('status of 502')
     );
     expect(tracker.pageErrors).toEqual([]);
     expect(unexpectedConsoleErrors).toEqual([]);

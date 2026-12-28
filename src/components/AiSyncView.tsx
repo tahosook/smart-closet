@@ -46,11 +46,20 @@ import {
   uploadImageToGas,
 } from '../utils/imageProcessor';
 import { PhotoDraftSection } from './PhotoDraftSection';
-import { PromptGenerationSection } from './PromptGenerationSection';
+import {
+  PromptGenerationSection,
+  type SingleAnalysisStatus,
+} from './PromptGenerationSection';
 import { updateMeasurementValue } from './GarmentDraftEditor';
 import { type EvaluatedBatchDraftEntry } from './BatchGarmentConfirmationPanel';
 import { JsonApplySection } from './JsonApplySection';
 import { ShoppingConsultationSection } from './ShoppingConsultationSection';
+import { callGeminiProxy, extractJpegBase64 } from '../utils/geminiClient';
+import {
+  classifySingleRegistrationApiText,
+  type SingleRegistrationManualOverrides,
+} from '../utils/geminiRegistration';
+import { buildSingleRegistrationPrompt } from '../utils/prompts';
 
 export const AiSyncView: React.FC = () => {
   const {
@@ -115,6 +124,29 @@ export const AiSyncView: React.FC = () => {
   const [failedDriveUploads, setFailedDriveUploads] = useState<FailedDriveUploadItem[]>([]);
   const [isRetryingDriveUploads, setIsRetryingDriveUploads] = useState(false);
   const [jsonParseWarning, setJsonParseWarning] = useState<string | null>(null);
+
+  // 単一登録の任意 Gemini API 自動解析ステート
+  const [isAnalyzingSingle, setIsAnalyzingSingle] = useState(false);
+  const [isGeminiUnconfigured, setIsGeminiUnconfigured] = useState(false);
+  const [singleAnalysisStatus, setSingleAnalysisStatus] = useState<SingleAnalysisStatus | null>(null);
+  const singleAnalyzeAbortRef = useRef<AbortController | null>(null);
+  const singleAnalyzeSeqRef = useRef<number>(0);
+
+  const cancelSingleAnalysis = () => {
+    singleAnalyzeSeqRef.current += 1;
+    const controller = singleAnalyzeAbortRef.current;
+    singleAnalyzeAbortRef.current = null;
+    controller?.abort();
+    setIsAnalyzingSingle(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      singleAnalyzeSeqRef.current += 1;
+      singleAnalyzeAbortRef.current?.abort();
+      singleAnalyzeAbortRef.current = null;
+    };
+  }, []);
 
   const nextShirtId = getNextSequentialId(mergedClosetData.items, 'shirt');
   const nextPantsId = getNextSequentialId(mergedClosetData.items, 'pants');
@@ -196,6 +228,8 @@ export const AiSyncView: React.FC = () => {
   }, []);
 
   const handleClearPhoto = async () => {
+    cancelSingleAnalysis();
+    setSingleAnalysisStatus(null);
     await clearDraftImage();
     setCurrentBlob(null);
     setPreviewDataUrl(null);
@@ -224,6 +258,8 @@ export const AiSyncView: React.FC = () => {
         message: `${isSingleToBatch ? 'まとめ撮り' : '通常（1着ずつ）'}モードに切り替えました。写真を再選択してください。`,
       });
     }
+    cancelSingleAnalysis();
+    setSingleAnalysisStatus(null);
     setRegistrationMode(targetMode);
   };
 
@@ -233,6 +269,8 @@ export const AiSyncView: React.FC = () => {
 
     setIsProcessingImage(true);
     setImageUploadStatus({ type: 'idle', text: '' });
+    cancelSingleAnalysis();
+    setSingleAnalysisStatus(null);
 
     try {
       const maxDimension = registrationMode === 'batch' ? 2000 : 1200;
@@ -551,9 +589,114 @@ export const AiSyncView: React.FC = () => {
     }
   };
 
+  const handleAnalyzeSingleWithGemini = async (
+    overrides: SingleRegistrationManualOverrides
+  ) => {
+    if (registrationMode !== 'single' || isAnalyzingSingle) return;
+
+    if (!previewDataUrl) {
+      setSingleAnalysisStatus({
+        type: 'error',
+        code: 'invalid_request',
+        message: '写真を選択してから自動解析を実行してください。',
+        canRetry: false,
+      });
+      return;
+    }
+
+    const imagePayload = extractJpegBase64(previewDataUrl);
+    if (!imagePayload) {
+      setSingleAnalysisStatus({
+        type: 'error',
+        code: 'invalid_request',
+        message: 'JPEG 形式の写真のみ自動解析に対応しています。写真を再選択するかコピー方式をご利用ください。',
+        canRetry: false,
+      });
+      return;
+    }
+
+    cancelSingleAnalysis();
+    const seq = singleAnalyzeSeqRef.current;
+    const controller = new AbortController();
+    singleAnalyzeAbortRef.current = controller;
+
+    setIsAnalyzingSingle(true);
+    setSingleAnalysisStatus(null);
+    setImportStatus(null);
+
+    try {
+      const promptText = buildSingleRegistrationPrompt({
+        items: mergedClosetData.items,
+        wifeNgPairs,
+        nextShirtId,
+        nextPantsId,
+        optionalNote,
+        manualCategory: overrides.manualCategory,
+        manualIsOuterwear: overrides.manualIsOuterwear,
+        manualItemName: overrides.manualItemName,
+        manualSleeve: overrides.manualSleeve,
+      });
+
+      const result = await callGeminiProxy(
+        {
+          task: 'single_registration',
+          contents: [{ role: 'user', text: promptText }],
+          image: imagePayload,
+        },
+        { signal: controller.signal }
+      );
+
+      if (singleAnalyzeSeqRef.current !== seq || singleAnalyzeAbortRef.current !== controller) {
+        return;
+      }
+
+      if (result.ok) {
+        const outcome = classifySingleRegistrationApiText(result.text, mergedClosetData.items);
+        setJsonInput(outcome.rawText);
+        if (outcome.kind === 'ready') {
+          setSingleAnalysisStatus({
+            type: 'success',
+            message: outcome.message,
+          });
+        } else {
+          setSingleAnalysisStatus({
+            type: 'warning',
+            message: outcome.message,
+            canRetry: true,
+          });
+        }
+        return;
+      }
+
+      if (result.code === 'unconfigured') {
+        setIsGeminiUnconfigured(true);
+        setSingleAnalysisStatus({
+          type: 'unconfigured',
+          code: result.code,
+          message: result.message,
+          canRetry: false,
+        });
+        return;
+      }
+
+      setSingleAnalysisStatus({
+        type: 'error',
+        code: result.code,
+        message: result.message,
+        canRetry: result.code !== 'unauthorized' && result.code !== 'aborted',
+      });
+    } finally {
+      if (singleAnalyzeAbortRef.current === controller) {
+        singleAnalyzeAbortRef.current = null;
+        setIsAnalyzingSingle(false);
+      }
+    }
+  };
+
   // Step 3: 単一アイテムの適用
   const handleApplyJson = async () => {
     if (isApplyingSingle) return;
+    cancelSingleAnalysis();
     setImportStatus(null);
     const parseRes = parseSyncInputJson(jsonInput, mergedClosetData.items);
 
@@ -696,6 +839,7 @@ export const AiSyncView: React.FC = () => {
         setDraftEditItem(null);
         setDraftCropBox(null);
         setOptionalNote('');
+        setSingleAnalysisStatus(null);
         setPromptResetSignal((prev) => prev + 1);
         setIsCategorySwitched(false);
         if (!shouldPreservePhoto) {
@@ -933,6 +1077,13 @@ export const AiSyncView: React.FC = () => {
         optionalNote={optionalNote}
         onChangeOptionalNote={setOptionalNote}
         resetSignal={promptResetSignal}
+        hasPhoto={Boolean(previewDataUrl)}
+        isAnalyzing={isAnalyzingSingle}
+        isApiUnconfigured={isGeminiUnconfigured}
+        analysisStatus={singleAnalysisStatus}
+        onAnalyzeWithGemini={handleAnalyzeSingleWithGemini}
+        onCancelAnalysis={cancelSingleAnalysis}
+        onRetryAnalysis={handleAnalyzeSingleWithGemini}
       />
 
       {/* Step 3: Apply JSON & Confirmation Panels */}
