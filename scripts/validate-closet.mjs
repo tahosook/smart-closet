@@ -81,7 +81,10 @@ export function scanFilesForSecrets(targetPaths, errors) {
         if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.git') continue;
         scanFilesForSecrets([path.join(targetPath, entry.name)], errors);
       }
-    } else if (/\.(ts|tsx|js|jsx|mjs|gs|sh|json|md|html|yml|yaml)$/.test(targetPath)) {
+    } else if (
+      /\.(ts|tsx|js|jsx|mjs|gs|sh|json|md|html|yml|yaml)$/.test(targetPath) ||
+      /^\.env(?:\..+)?$/.test(path.basename(targetPath))
+    ) {
       const content = fs.readFileSync(targetPath, 'utf-8');
       const relPath = path.relative(projectRoot, targetPath);
 
@@ -312,6 +315,8 @@ export function runValidation() {
     path.join(projectRoot, 'scripts'),
     path.join(projectRoot, 'docs'),
     path.join(projectRoot, 'site'),
+    path.join(projectRoot, '.env'),
+    path.join(projectRoot, '.env.production'),
     path.join(projectRoot, 'README.md'),
     path.join(projectRoot, 'AGENTS.md'),
   ], errors);

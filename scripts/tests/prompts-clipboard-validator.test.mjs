@@ -484,6 +484,15 @@ describe('Shopping Consultation Prompt, Clipboard & Repo Validator Guards', () =
       assert.ok(apiKeyErrors[0].includes('[Secret Guard]'));
       assert.ok(apiKeyErrors[0].includes('AIza...'));
 
+      const tmpDotEnv = path.join(tmpRoot, '.env');
+      const tmpDotEnvProd = path.join(tmpRoot, '.env.production');
+      fs.writeFileSync(tmpDotEnv, `GEMINI_API_KEY=${fakeGoogleApiKey}\n`, 'utf-8');
+      fs.writeFileSync(tmpDotEnvProd, `GEMINI_API_KEY=${fakeGoogleApiKey}\n`, 'utf-8');
+      const envErrors = [];
+      scanFilesForSecrets([tmpDotEnv, tmpDotEnvProd], envErrors);
+      assert.equal(envErrors.length, 2);
+      assert.ok(envErrors.every((e) => e.includes('[Secret Guard]') && e.includes('AIza...')));
+
       const realRepoErrors = [];
       scanFilesForSecrets(
         [
@@ -493,6 +502,8 @@ describe('Shopping Consultation Prompt, Clipboard & Repo Validator Guards', () =
           path.join(projectRoot, 'scripts'),
           path.join(projectRoot, 'docs'),
           path.join(projectRoot, 'site'),
+          path.join(projectRoot, '.env'),
+          path.join(projectRoot, '.env.production'),
         ],
         realRepoErrors
       );
