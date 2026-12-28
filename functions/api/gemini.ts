@@ -100,14 +100,16 @@ function geminiError(status: number, code: GeminiErrorCode, error: string): Resp
 
 function resolveConfiguredGeminiEnv(
   env: GeminiEnv
-): { apiKey: string; model: string } | null {
-  const apiKey = env.GEMINI_API_KEY?.trim() || '';
+):
+  | { ok: true; apiKey: string; model: string }
+  | { ok: false; status: 404 | 503; error: string } {
   const model = env.GEMINI_MODEL?.trim() || '';
-  if (!apiKey || !model || !hasRequiredAccessEnv(env)) {
-    return null;
-  }
-  if (!MODEL_ID_PATTERN.test(model)) {
-    return null;
+  if (!model || !hasRequiredAccessEnv(env) || !MODEL_ID_PATTERN.test(model)) {
+    return {
+      ok: false,
+      status: 404,
+      error: 'Gemini proxy is not enabled in this environment',
+    };
   }
 
   const allowedModels = new Set<string>(ALLOWED_GEMINI_MODELS);
@@ -122,10 +124,62 @@ function resolveConfiguredGeminiEnv(
   }
 
   if (!allowedModels.has(model)) {
-    return null;
+    return {
+      ok: false,
+      status: 404,
+      error: 'Gemini proxy is not enabled in this environment',
+    };
   }
 
-  return { apiKey, model };
+  const apiKey = env.GEMINI_API_KEY?.trim() || '';
+  if (!apiKey) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'GEMINI_API_KEY is not configured in this environment',
+    };
+  }
+
+  return { ok: true, apiKey, model };
+}
+
+async function readRequestBodyWithLimit(
+  request: Request,
+  maxBytes: number
+): Promise<{ ok: true; text: string } | { ok: false; status: 400 | 413; error: string }> {
+  const body = request.body;
+  if (!body) {
+    return { ok: false, status: 400, error: 'Request body is required' };
+  }
+
+  const reader = body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let totalBytes = 0;
+  const textChunks: string[] = [];
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, status: 413, error: 'Request payload exceeds size limit' };
+      }
+
+      textChunks.push(decoder.decode(value, { stream: true }));
+    }
+    textChunks.push(decoder.decode());
+  } catch {
+    await reader.cancel().catch(() => {});
+    return { ok: false, status: 400, error: 'Failed to read request body' };
+  } finally {
+    reader.releaseLock();
+  }
+
+  return { ok: true, text: textChunks.join('') };
 }
 
 function mapAuthErrorCode(status: number): GeminiErrorCode {
@@ -394,12 +448,8 @@ export const onRequestGet = async (context: GeminiPagesContext): Promise<Respons
   const nowMs = context.nowMs ?? Date.now();
 
   const configured = resolveConfiguredGeminiEnv(env);
-  if (!configured) {
-    return geminiError(
-      404,
-      'unconfigured',
-      'Gemini proxy is not enabled in this environment'
-    );
+  if (!configured.ok) {
+    return geminiError(configured.status, 'unconfigured', configured.error);
   }
 
   const authResult = await authenticateAccessRequest({
@@ -431,14 +481,10 @@ export const onRequestPost = async (context: GeminiPagesContext): Promise<Respon
   const nowMs = context.nowMs ?? Date.now();
   const timeoutMs = context.timeoutMs ?? DEFAULT_UPSTREAM_TIMEOUT_MS;
 
-  // 1. Fail-Closed 環境変数・許可モデル確認（Preview 等未登録時は 404）
+  // 1. Fail-Closed 環境変数・許可モデル確認（Access env / モデル未設定・未許可時は 404、GEMINI_API_KEY 未設定時は 503）
   const configured = resolveConfiguredGeminiEnv(env);
-  if (!configured) {
-    return geminiError(
-      404,
-      'unconfigured',
-      'Gemini proxy is not enabled in this environment'
-    );
+  if (!configured.ok) {
+    return geminiError(configured.status, 'unconfigured', configured.error);
   }
 
   // 2. Cloudflare Access JWT 検証 + ALLOWED_EMAILS 照合
@@ -465,21 +511,14 @@ export const onRequestPost = async (context: GeminiPagesContext): Promise<Respon
     }
   }
 
-  let rawBody: string;
-  try {
-    rawBody = await request.text();
-  } catch {
-    return geminiError(400, 'invalid_request', 'Failed to read request body');
-  }
-
-  const actualBytes = new TextEncoder().encode(rawBody).byteLength;
-  if (actualBytes > MAX_REQUEST_BYTES) {
-    return geminiError(413, 'invalid_request', 'Request payload exceeds size limit');
+  const bodyResult = await readRequestBodyWithLimit(request, MAX_REQUEST_BYTES);
+  if (!bodyResult.ok) {
+    return geminiError(bodyResult.status, 'invalid_request', bodyResult.error);
   }
 
   let parsedBody: unknown;
   try {
-    parsedBody = JSON.parse(rawBody);
+    parsedBody = JSON.parse(bodyResult.text);
   } catch {
     return geminiError(400, 'invalid_request', 'Request body must be valid JSON');
   }

@@ -103,7 +103,7 @@ describe('Cloudflare Pages Function /api/gemini & geminiClient.ts', () => {
       return jwksResponse();
     };
 
-    // Missing GEMINI_API_KEY -> 404 unconfigured
+    // Missing GEMINI_API_KEY -> 503 unconfigured
     const resMissingKey = await geminiOnRequestGet({
       request: new Request('https://smart-closet-djw.pages.dev/api/gemini', {
         headers: { 'Cf-Access-Jwt-Assertion': validJwt },
@@ -112,9 +112,21 @@ describe('Cloudflare Pages Function /api/gemini & geminiClient.ts', () => {
       fetchFn: mockFetch,
       nowMs: fixedNowMs,
     });
-    assert.equal(resMissingKey.status, 404);
+    assert.equal(resMissingKey.status, 503);
     assert.equal((await resMissingKey.json()).code, 'unconfigured');
     assert.ok(resMissingKey.headers.get('Cache-Control')?.includes('no-store'));
+
+    // Missing GEMINI_MODEL -> 404 unconfigured
+    const resMissingModel = await geminiOnRequestGet({
+      request: new Request('https://smart-closet-djw.pages.dev/api/gemini', {
+        headers: { 'Cf-Access-Jwt-Assertion': validJwt },
+      }),
+      env: { ...baseEnv, GEMINI_MODEL: undefined },
+      fetchFn: mockFetch,
+      nowMs: fixedNowMs,
+    });
+    assert.equal(resMissingModel.status, 404);
+    assert.equal((await resMissingModel.json()).code, 'unconfigured');
 
     // Unlisted model -> 404 unconfigured
     const resBadModel = await geminiOnRequestGet({
@@ -212,13 +224,48 @@ describe('Cloudflare Pages Function /api/gemini & geminiClient.ts', () => {
     );
     assert.equal(resTooLargeHeader.status, 413);
 
-    // Actual byte size over limit without Content-Length -> 413
-    const hugeBody = JSON.stringify({
-      task: 'shopping_consultation',
-      contents: [{ role: 'user', text: 'a'.repeat(MAX_REQUEST_BYTES + 10) }],
+    // Missing GEMINI_API_KEY on POST -> 503 unconfigured
+    const resPostMissingKey = await callPost(
+      makePostRequest(
+        { task: 'shopping_consultation', contents: [{ role: 'user', text: 'hi' }] },
+        validJwt
+      ),
+      { ...baseEnv, GEMINI_API_KEY: undefined }
+    );
+    assert.equal(resPostMissingKey.status, 503);
+    assert.equal((await resPostMissingKey.json()).code, 'unconfigured');
+
+    // Actual byte size over limit without Content-Length -> 413 (streaming abort)
+    let chunksPulled = 0;
+    let streamCancelled = false;
+    const chunkBytes = 1024 * 1024; // 1 MB
+    const oversizedStream = new ReadableStream({
+      pull(controller) {
+        chunksPulled++;
+        if (chunksPulled <= 10) {
+          controller.enqueue(new Uint8Array(chunkBytes).fill(97));
+        } else {
+          controller.close();
+        }
+      },
+      cancel() {
+        streamCancelled = true;
+      },
     });
-    const resTooLargeActual = await callPost(makePostRequest(hugeBody, validJwt));
+    const streamReq = new Request('https://smart-closet-djw.pages.dev/api/gemini', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cf-Access-Jwt-Assertion': validJwt,
+      },
+      body: oversizedStream,
+      duplex: 'half',
+    });
+    const resTooLargeActual = await callPost(streamReq);
     assert.equal(resTooLargeActual.status, 413);
+    assert.equal((await resTooLargeActual.json()).code, 'invalid_request');
+    assert.equal(streamCancelled, true, 'Oversized request stream must be cancelled immediately');
+    assert.ok(chunksPulled <= 4, `Stream must stop reading shortly after exceeding 2MB (pulled ${chunksPulled} chunks)`);
 
     // shopping_consultation with image -> 400
     const resConsultWithImage = await callPost(
