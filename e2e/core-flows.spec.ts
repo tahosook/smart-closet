@@ -429,6 +429,23 @@ test.describe('Core UI Integration Flows (Real Build + Browser)', () => {
     await expect(page.getByText('残り 4 回')).toBeVisible();
     await expect(page.getByRole('button', { name: /この条件をコピーして Gemini アプリで詳しく相談/ })).toBeVisible();
 
+    // 5. Starting a brand-new consultation while existing conversation is shown:
+    //    if the new initial request fails, copy fallback must use the new memo/prompt (not previous conversation).
+    await memoInput.fill('夏用の半袖シャツを探したい');
+    nextResponder = () => ({
+      status: 429,
+      body: { ok: false, code: 'quota_exceeded', error: 'quota exceeded' },
+    });
+    await page.getByRole('button', { name: /現在のメモで新しく直接相談/ }).click();
+    const newConsultAlert = page.getByRole('alert').filter({ hasText: /無料枠上限/ });
+    await expect(newConsultAlert).toBeVisible();
+    await newConsultAlert.getByRole('button', { name: /プロンプトをコピーして手動で続行/ }).click();
+    const copiedNewConsult = await page.evaluate(
+      () => (window as unknown as { __e2e_last_copied: string }).__e2e_last_copied
+    );
+    expect(copiedNewConsult).toContain('夏用の半袖シャツを探したい');
+    expect(copiedNewConsult).not.toContain('追質問回答: 1万円前後ならウォッシャブル素材');
+
     // Check no horizontal overflow on mobile after rendering conversation
     const overflow = await page.evaluate(() =>
       Math.max(0, document.documentElement.scrollWidth - window.innerWidth)

@@ -10,6 +10,7 @@ import {
   getRemainingFollowUpCount,
   canSendFollowUp,
   formatConsultationHistoryForCopy,
+  resolveConsultationCopyParams,
 } from '../../src/utils/geminiConsultation.ts';
 
 describe('Shopping Consultation API turn helpers (geminiConsultation.ts)', () => {
@@ -111,5 +112,57 @@ describe('Shopping Consultation API turn helpers (geminiConsultation.ts)', () =>
       pendingFollowUp: 'まだ会話開始前',
     });
     assert.equal(initialOnly, basePrompt);
+  });
+
+  test('prefers failed new-consultation retryTurns over previous conversation when copying', () => {
+    const prevTurns = [
+      { role: 'user', text: 'OLD_PROMPT_WITH_OLD_MEMO' },
+      { role: 'model', text: 'OLD_MODEL_REPLY' },
+    ];
+    const prevDisplay = [
+      { role: 'user', text: '古いメモ' },
+      { role: 'model', text: 'OLD_MODEL_REPLY' },
+    ];
+
+    // 1. Existing conversation present, new initial consultation fails -> must copy NEW prompt without old history
+    const newConsultResolved = resolveConsultationCopyParams({
+      apiTurns: prevTurns,
+      displayMessages: prevDisplay,
+      buildFreshPrompt: () => 'STALE_FRESH',
+      followUpInput: '古い追質問の下書き',
+      retryTurns: [{ role: 'user', text: 'NEW_PROMPT_WITH_NEW_MEMO' }],
+      retryDisplayMessages: [{ role: 'user', text: '新しい相談メモ' }],
+    });
+    const newConsultCopy = formatConsultationHistoryForCopy(newConsultResolved);
+    assert.equal(newConsultCopy, 'NEW_PROMPT_WITH_NEW_MEMO');
+    assert.equal(newConsultCopy.includes('OLD_PROMPT_WITH_OLD_MEMO'), false);
+    assert.equal(newConsultCopy.includes('OLD_MODEL_REPLY'), false);
+    assert.equal(newConsultCopy.includes('古い追質問の下書き'), false);
+
+    // 2. Follow-up fails -> keeps previous reply and includes failed follow-up text
+    const followUpResolved = resolveConsultationCopyParams({
+      apiTurns: prevTurns,
+      displayMessages: prevDisplay,
+      buildFreshPrompt: () => 'STALE_FRESH',
+      followUpInput: '失敗した追質問',
+      retryTurns: [...prevTurns, { role: 'user', text: '失敗した追質問' }],
+      retryDisplayMessages: [...prevDisplay, { role: 'user', text: '失敗した追質問' }],
+    });
+    const followUpCopy = formatConsultationHistoryForCopy(followUpResolved);
+    assert.ok(followUpCopy.startsWith('OLD_PROMPT_WITH_OLD_MEMO'));
+    assert.ok(followUpCopy.includes('OLD_MODEL_REPLY'));
+    assert.ok(followUpCopy.includes('【私（追質問・未送信）】\n失敗した追質問'));
+
+    // 3. Follow-up fails and user later cleared followUpInput -> still falls back to failed retryDisplayMessages text
+    const followUpClearedResolved = resolveConsultationCopyParams({
+      apiTurns: prevTurns,
+      displayMessages: prevDisplay,
+      buildFreshPrompt: () => 'STALE_FRESH',
+      followUpInput: '',
+      retryTurns: [...prevTurns, { role: 'user', text: '退避された追質問' }],
+      retryDisplayMessages: [...prevDisplay, { role: 'user', text: '退避された追質問' }],
+    });
+    const followUpClearedCopy = formatConsultationHistoryForCopy(followUpClearedResolved);
+    assert.ok(followUpClearedCopy.includes('【私（追質問・未送信）】\n退避された追質問'));
   });
 });

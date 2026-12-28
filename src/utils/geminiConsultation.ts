@@ -119,3 +119,70 @@ export function formatConsultationHistoryForCopy(params: {
 
   return `${basePrompt}\n\n---\n### ここまでの相談履歴（続きから相談したい場合）\n${historyLines.join('\n\n')}`;
 }
+
+export interface ResolveConsultationCopyParamsInput {
+  apiTurns: GeminiContentTurn[];
+  displayMessages: ConsultationDisplayMessage[];
+  buildFreshPrompt: () => string;
+  followUpInput: string;
+  retryTurns?: GeminiContentTurn[];
+  retryDisplayMessages?: ConsultationDisplayMessage[];
+}
+
+/**
+ * コピーボタン押下時に参照すべき basePrompt・displayMessages・pendingFollowUp を決定する純粋関数。
+ * - 新しい相談の初回 API リクエストが失敗した場合（retryTurns.length === 1）は、
+ *   既存の成功済み会話ではなく失敗した新相談の retryTurns / retryDisplayMessages を優先する。
+ * - 追質問が失敗した場合（retryTurns.length > 1）は、成功済み履歴に加えて
+ *   入力中（編集後）または失敗した追質問テキストを未送信追質問として末尾に含める。
+ */
+export function resolveConsultationCopyParams(input: ResolveConsultationCopyParamsInput): {
+  basePrompt: string;
+  displayMessages: ConsultationDisplayMessage[];
+  pendingFollowUp: string;
+} {
+  const {
+    apiTurns,
+    displayMessages,
+    buildFreshPrompt,
+    followUpInput,
+    retryTurns,
+    retryDisplayMessages,
+  } = input;
+
+  if (retryTurns && retryTurns.length === 1 && retryTurns[0].role === 'user') {
+    return {
+      basePrompt: retryTurns[0].text,
+      displayMessages:
+        retryDisplayMessages && retryDisplayMessages.length > 0
+          ? retryDisplayMessages
+          : [{ role: 'user', text: retryTurns[0].text }],
+      pendingFollowUp: '',
+    };
+  }
+
+  if (retryTurns && retryTurns.length > 1 && retryTurns[0].role === 'user') {
+    const failedLast =
+      retryDisplayMessages && retryDisplayMessages.length > displayMessages.length
+        ? retryDisplayMessages[retryDisplayMessages.length - 1]
+        : undefined;
+    const baseMessages =
+      retryDisplayMessages && retryDisplayMessages.length > 1
+        ? retryDisplayMessages.slice(0, -1)
+        : displayMessages;
+    return {
+      basePrompt: retryTurns[0].text,
+      displayMessages: baseMessages,
+      pendingFollowUp:
+        followUpInput.trim() || (failedLast?.role === 'user' ? failedLast.text : ''),
+    };
+  }
+
+  const basePrompt =
+    apiTurns.length > 0 && apiTurns[0].role === 'user' ? apiTurns[0].text : buildFreshPrompt();
+  return {
+    basePrompt,
+    displayMessages,
+    pendingFollowUp: displayMessages.length > 0 ? followUpInput.trim() : '',
+  };
+}

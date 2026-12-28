@@ -28,6 +28,7 @@ import {
   createInitialDisplayMessage,
   formatConsultationHistoryForCopy,
   getRemainingFollowUpCount,
+  resolveConsultationCopyParams,
   type ConsultationDisplayMessage,
 } from '../utils/geminiConsultation';
 import { buildShoppingConsultationPrompt } from '../utils/prompts';
@@ -47,6 +48,8 @@ interface ConsultationErrorState {
   message: string;
   retryTurns?: GeminiContentTurn[];
   retryDisplayMessages?: ConsultationDisplayMessage[];
+  failedTurns?: GeminiContentTurn[];
+  failedDisplayMessages?: ConsultationDisplayMessage[];
 }
 
 /**
@@ -90,21 +93,15 @@ export const ShoppingConsultationSection: React.FC<ShoppingConsultationSectionPr
     });
 
   const handleCopyConsultationPrompt = async () => {
-    const basePrompt =
-      apiTurns.length > 0 && apiTurns[0].role === 'user' ? apiTurns[0].text : buildBasePrompt();
-    const failedFollowUp =
-      errorState?.retryDisplayMessages && errorState.retryDisplayMessages.length > displayMessages.length
-        ? errorState.retryDisplayMessages[errorState.retryDisplayMessages.length - 1]
-        : undefined;
-    const pendingFollowUp =
-      displayMessages.length > 0
-        ? followUpInput.trim() || (failedFollowUp?.role === 'user' ? failedFollowUp.text : '')
-        : '';
-    const copyText = formatConsultationHistoryForCopy({
-      basePrompt,
+    const resolved = resolveConsultationCopyParams({
+      apiTurns,
       displayMessages,
-      pendingFollowUp,
+      buildFreshPrompt: buildBasePrompt,
+      followUpInput,
+      retryTurns: errorState?.retryTurns ?? errorState?.failedTurns,
+      retryDisplayMessages: errorState?.retryDisplayMessages ?? errorState?.failedDisplayMessages,
     });
+    const copyText = formatConsultationHistoryForCopy(resolved);
     await copy(copyText);
   };
 
@@ -155,6 +152,8 @@ export const ShoppingConsultationSection: React.FC<ShoppingConsultationSectionPr
         setErrorState({
           code: result.code,
           message: result.message,
+          failedTurns: requestTurns,
+          failedDisplayMessages: nextDisplayMessages,
         });
         return;
       }
@@ -170,6 +169,8 @@ export const ShoppingConsultationSection: React.FC<ShoppingConsultationSectionPr
           result.code === 'unauthorized' || result.code === 'aborted'
             ? undefined
             : nextDisplayMessages,
+        failedTurns: requestTurns,
+        failedDisplayMessages: nextDisplayMessages,
       });
     } finally {
       if (abortControllerRef.current === controller) {
