@@ -83,19 +83,37 @@ export function canSendFollowUp(turns: GeminiContentTurn[]): boolean {
 
 /**
  * コピー方式フォールバック／Gemini アプリ移行用のテキストを組み立てる純粋関数。
- * 会話開始前や初回未応答時はプロンプト全文をそのまま返し、追質問済みの場合は履歴を末尾に添える。
+ * 会話開始前や初回未応答時はプロンプト全文をそのまま返し、追質問済みまたは未送信の追質問がある場合は履歴を末尾に添える。
  */
 export function formatConsultationHistoryForCopy(params: {
   basePrompt: string;
   displayMessages: ConsultationDisplayMessage[];
+  pendingFollowUp?: string;
 }): string {
-  const { basePrompt, displayMessages } = params;
-  if (displayMessages.length <= 1) {
+  const { basePrompt, displayMessages, pendingFollowUp } = params;
+  const trimmedPending = pendingFollowUp?.trim() || '';
+
+  const effectiveMessages = [...displayMessages];
+  let appendedPending = false;
+  if (trimmedPending && effectiveMessages.length > 0) {
+    const last = effectiveMessages[effectiveMessages.length - 1];
+    if (!(last.role === 'user' && last.text === trimmedPending)) {
+      effectiveMessages.push({ role: 'user', text: trimmedPending });
+      appendedPending = true;
+    }
+  }
+
+  if (effectiveMessages.length <= 1) {
     return basePrompt;
   }
 
-  const historyLines = displayMessages.slice(1).map((msg) => {
-    const speaker = msg.role === 'user' ? '私（追質問）' : 'Gemini（直前の回答）';
+  const historyLines = effectiveMessages.slice(1).map((msg, idx) => {
+    const isPendingLast = appendedPending && idx === effectiveMessages.length - 2;
+    const speaker = isPendingLast
+      ? '私（追質問・未送信）'
+      : msg.role === 'user'
+      ? '私（追質問）'
+      : 'Gemini（直前の回答）';
     return `【${speaker}】\n${msg.text}`;
   });
 

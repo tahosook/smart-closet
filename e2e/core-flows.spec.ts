@@ -374,7 +374,31 @@ test.describe('Core UI Integration Flows (Real Build + Browser)', () => {
     await expect(alertBox).toBeVisible();
     await expect(followUpInput).toHaveValue('予算は1万円前後');
     await expect(memoInput).toHaveValue('出社用パンツを増やしたい');
-    await expect(alertBox.getByRole('button', { name: /プロンプトをコピーして手動で続行/ })).toBeVisible();
+    const copyFallbackBtn = alertBox.getByRole('button', { name: /プロンプトをコピーして手動で続行/ });
+    await expect(copyFallbackBtn).toBeVisible();
+
+    // Verify copy fallback includes the failed follow-up question
+    await page.evaluate(() => {
+      let captured = '';
+      Object.defineProperty(window, '__e2e_last_copied', {
+        get: () => captured,
+        configurable: true,
+      });
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text: string) => {
+            captured = text;
+          },
+        },
+        configurable: true,
+      });
+    });
+    await copyFallbackBtn.click();
+    const copiedOn429 = await page.evaluate(
+      () => (window as unknown as { __e2e_last_copied: string }).__e2e_last_copied
+    );
+    expect(copiedOn429).toContain('【私（追質問・未送信）】');
+    expect(copiedOn429).toContain('予算は1万円前後');
 
     // 3. Retry succeeds with 502 invalid_response fallback first, still preserving input
     nextResponder = () => ({

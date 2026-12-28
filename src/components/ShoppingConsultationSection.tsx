@@ -92,9 +92,18 @@ export const ShoppingConsultationSection: React.FC<ShoppingConsultationSectionPr
   const handleCopyConsultationPrompt = async () => {
     const basePrompt =
       apiTurns.length > 0 && apiTurns[0].role === 'user' ? apiTurns[0].text : buildBasePrompt();
+    const failedFollowUp =
+      errorState?.retryDisplayMessages && errorState.retryDisplayMessages.length > displayMessages.length
+        ? errorState.retryDisplayMessages[errorState.retryDisplayMessages.length - 1]
+        : undefined;
+    const pendingFollowUp =
+      displayMessages.length > 0
+        ? followUpInput.trim() || (failedFollowUp?.role === 'user' ? failedFollowUp.text : '')
+        : '';
     const copyText = formatConsultationHistoryForCopy({
       basePrompt,
       displayMessages,
+      pendingFollowUp,
     });
     await copy(copyText);
   };

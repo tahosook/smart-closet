@@ -82,5 +82,34 @@ describe('Shopping Consultation API turn helpers (geminiConsultation.ts)', () =>
     assert.ok(withHistory.includes('【Gemini（直前の回答）】\n黒のスラックスをおすすめします。'));
     assert.ok(withHistory.includes('【私（追質問）】\n予算は1万円前後です。'));
     assert.ok(withHistory.includes('【Gemini（直前の回答）】\nウォッシャブル素材が向いています。'));
+
+    const withFailedFollowUp = formatConsultationHistoryForCopy({
+      basePrompt,
+      displayMessages: [
+        { role: 'user', text: 'メモ' },
+        { role: 'model', text: '黒のスラックスをおすすめします。' },
+      ],
+      pendingFollowUp: '  洗える素材に絞りたいです。  ',
+    });
+    assert.ok(withFailedFollowUp.includes('【Gemini（直前の回答）】\n黒のスラックスをおすすめします。'));
+    assert.ok(withFailedFollowUp.includes('【私（追質問・未送信）】\n洗える素材に絞りたいです。'));
+
+    const noDuplicate = formatConsultationHistoryForCopy({
+      basePrompt,
+      displayMessages: [
+        { role: 'user', text: 'メモ' },
+        { role: 'model', text: '黒のスラックスをおすすめします。' },
+        { role: 'user', text: '洗える素材に絞りたいです。' },
+      ],
+      pendingFollowUp: '洗える素材に絞りたいです。',
+    });
+    assert.equal(noDuplicate.split('洗える素材に絞りたいです。').length - 1, 1);
+
+    const initialOnly = formatConsultationHistoryForCopy({
+      basePrompt,
+      displayMessages: [],
+      pendingFollowUp: 'まだ会話開始前',
+    });
+    assert.equal(initialOnly, basePrompt);
   });
 });
