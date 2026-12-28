@@ -38,7 +38,7 @@ export function classifySingleRegistrationApiText(
     return {
       kind: 'validation_failed',
       rawText,
-      message: `Gemini の回答に一部不備がありました（${validation.error || 'スキーマ検証エラー'}）。下の Step 3 で内容を確認・修正するか、コピー方式でやり直してください。`,
+      message: `Gemini の回答に一部不備がありました（${validation.error || 'スキーマ検証エラー'}）。既存の Step 3 入力は保持しています。再試行・コピー方式を使うか、明示操作で Step 3 へ反映して手動修正してください。`,
     };
   }
 
@@ -46,6 +46,6 @@ export function classifySingleRegistrationApiText(
     kind: 'validation_failed',
     rawText,
     message:
-      'Gemini の回答に一部不備がありました。下の Step 3 で内容を確認・修正するか、コピー方式でやり直してください。',
+      'Gemini の回答に一部不備がありました。既存の Step 3 入力は保持しています。再試行・コピー方式を使うか、明示操作で Step 3 へ反映して手動修正してください。',
   };
 }

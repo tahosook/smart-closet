@@ -30,6 +30,7 @@ export interface SingleAnalysisStatus {
   code?: GeminiErrorCode;
   message: string;
   canRetry?: boolean;
+  failedRawText?: string;
 }
 
 interface PromptGenerationSectionProps {
@@ -43,12 +44,14 @@ interface PromptGenerationSectionProps {
   onChangeOptionalNote: (note: string) => void;
   resetSignal?: number;
   hasPhoto?: boolean;
+  isProcessingImage?: boolean;
   isAnalyzing?: boolean;
   isApiUnconfigured?: boolean;
   analysisStatus?: SingleAnalysisStatus | null;
   onAnalyzeWithGemini?: (overrides: SingleRegistrationManualOverrides) => void;
   onCancelAnalysis?: () => void;
   onRetryAnalysis?: (overrides: SingleRegistrationManualOverrides) => void;
+  onApplyFailedRawText?: (rawText: string) => void;
 }
 
 /**
@@ -65,12 +68,14 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
   onChangeOptionalNote,
   resetSignal = 0,
   hasPhoto = false,
+  isProcessingImage = false,
   isAnalyzing = false,
   isApiUnconfigured = false,
   analysisStatus = null,
   onAnalyzeWithGemini,
   onCancelAnalysis,
   onRetryAnalysis,
+  onApplyFailedRawText,
 }) => {
   const [isManualOverrideOpen, setIsManualOverrideOpen] = useState(false);
   const [manualCategory, setManualCategory] = useState<'auto' | Category>('auto');
@@ -132,12 +137,12 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
   };
 
   const handleTriggerAnalyze = () => {
-    if (!onAnalyzeWithGemini || !hasPhoto || isAnalyzing) return;
+    if (!onAnalyzeWithGemini || !hasPhoto || isProcessingImage || isAnalyzing) return;
     onAnalyzeWithGemini(currentManualOverrides());
   };
 
   const handleTriggerRetry = () => {
-    if (!onRetryAnalysis || !hasPhoto || isAnalyzing) return;
+    if (!onRetryAnalysis || !hasPhoto || isProcessingImage || isAnalyzing) return;
     onRetryAnalysis(currentManualOverrides());
   };
 
@@ -347,13 +352,18 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
               <button
                 type="button"
                 onClick={handleTriggerAnalyze}
-                disabled={!hasPhoto || isAnalyzing}
+                disabled={!hasPhoto || isProcessingImage || isAnalyzing}
                 className="flex-1 min-h-[44px] py-3 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-lg bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-400 text-white shadow-indigo-950/50 active:scale-[0.98]"
               >
                 {isAnalyzing ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
                     <span>写真を解析中...</span>
+                  </>
+                ) : isProcessingImage ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>写真を処理中...</span>
                   </>
                 ) : (
                   <>
@@ -375,9 +385,14 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
               )}
             </div>
 
-            {!hasPhoto && (
+            {!hasPhoto && !isProcessingImage && (
               <p className="text-[11px] text-slate-400 leading-relaxed">
                 ※ Step 1 で服の写真を選択すると自動解析を実行できます。
+              </p>
+            )}
+            {isProcessingImage && (
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                ※ 写真を処理中です。完了後に自動解析を実行できます。
               </p>
             )}
           </div>
@@ -445,11 +460,20 @@ export const PromptGenerationSection: React.FC<PromptGenerationSectionProps> = (
                   <button
                     type="button"
                     onClick={handleTriggerRetry}
-                    disabled={!hasPhoto || isAnalyzing}
+                    disabled={!hasPhoto || isProcessingImage || isAnalyzing}
                     className="min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white flex items-center gap-1.5 transition-colors"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>再試行</span>
+                  </button>
+                )}
+                {analysisStatus.failedRawText && onApplyFailedRawText && (
+                  <button
+                    type="button"
+                    onClick={() => onApplyFailedRawText(analysisStatus.failedRawText!)}
+                    className="min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-amber-600/60 text-amber-200 flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>Step 3 へ反映する（手動修正）</span>
                   </button>
                 )}
                 <button

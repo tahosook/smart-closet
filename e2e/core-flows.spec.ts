@@ -543,7 +543,7 @@ test.describe('Core UI Integration Flows (Real Build + Browser)', () => {
     await expect(step3Textarea).toHaveValue('{"keep":"existing"}');
     expect(callCount).toBe(1);
 
-    // 5. Malformed JSON response expands raw text into Step 3 for manual correction
+    // 5. Malformed JSON response preserves existing jsonInput until user explicitly applies it
     nextResponder = () => ({
       status: 200,
       body: {
@@ -556,6 +556,8 @@ test.describe('Core UI Integration Flows (Real Build + Browser)', () => {
     });
     await page.getByRole('button', { name: '再試行' }).click();
     await expect(page.getByRole('alert').filter({ hasText: /一部不備がありました/ })).toBeVisible();
+    await expect(step3Textarea).toHaveValue('{"keep":"existing"}');
+    await page.getByRole('button', { name: /Step 3 へ反映する（手動修正）/ }).click();
     await expect(step3Textarea).toHaveValue('{"broken": true');
 
     // 6. Valid single garment JSON populates Step 3 confirmation panel (without auto-saving)
@@ -585,7 +587,7 @@ test.describe('Core UI Integration Flows (Real Build + Browser)', () => {
         finishReason: 'STOP',
       },
     });
-    await page.getByRole('button', { name: '再試行' }).click();
+    await analyzeBtn.click();
     await expect(page.getByText(/解析結果を Step 3 に読み込みました/)).toBeVisible();
     await expect(page.getByText(/取り込み内容の確認・微修正 \(ID: S10\)/)).toBeVisible();
     // Verify not auto-committed (still 24 active items shown in consultation badge)

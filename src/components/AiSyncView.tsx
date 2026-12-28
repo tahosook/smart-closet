@@ -592,7 +592,7 @@ export const AiSyncView: React.FC = () => {
   const handleAnalyzeSingleWithGemini = async (
     overrides: SingleRegistrationManualOverrides
   ) => {
-    if (registrationMode !== 'single' || isAnalyzingSingle) return;
+    if (registrationMode !== 'single' || isAnalyzingSingle || isProcessingImage) return;
 
     if (!previewDataUrl) {
       setSingleAnalysisStatus({
@@ -652,17 +652,19 @@ export const AiSyncView: React.FC = () => {
 
       if (result.ok) {
         const outcome = classifySingleRegistrationApiText(result.text, mergedClosetData.items);
-        setJsonInput(outcome.rawText);
         if (outcome.kind === 'ready') {
+          setJsonInput(outcome.rawText);
           setSingleAnalysisStatus({
             type: 'success',
             message: outcome.message,
           });
         } else {
+          // 既存の Step 3 入力（jsonInput）を自動で上書きせず、明示操作時のみ反映できるようにする
           setSingleAnalysisStatus({
             type: 'warning',
             message: outcome.message,
             canRetry: true,
+            failedRawText: outcome.rawText,
           });
         }
         return;
@@ -1078,12 +1080,17 @@ export const AiSyncView: React.FC = () => {
         onChangeOptionalNote={setOptionalNote}
         resetSignal={promptResetSignal}
         hasPhoto={Boolean(previewDataUrl)}
+        isProcessingImage={isProcessingImage}
         isAnalyzing={isAnalyzingSingle}
         isApiUnconfigured={isGeminiUnconfigured}
         analysisStatus={singleAnalysisStatus}
         onAnalyzeWithGemini={handleAnalyzeSingleWithGemini}
         onCancelAnalysis={cancelSingleAnalysis}
         onRetryAnalysis={handleAnalyzeSingleWithGemini}
+        onApplyFailedRawText={(rawText) => {
+          setJsonInput(rawText);
+          setSingleAnalysisStatus(null);
+        }}
       />
 
       {/* Step 3: Apply JSON & Confirmation Panels */}
