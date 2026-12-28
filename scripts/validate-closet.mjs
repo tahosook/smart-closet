@@ -17,6 +17,7 @@ const escapeHatchRegex = /@ts-ignore|@ts-nocheck|eslint-disable/;
 const realGasUrlRegex = /https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec/;
 const realSecretTokenRegex = /sc_[0-9a-f]{32}/;
 const realGoogleOAuthClientSecretRegex = /GOCSPX-[A-Za-z0-9_-]{20,}/;
+const realGoogleApiKeyRegex = /AIza[0-9A-Za-z_-]{35}/;
 
 export const allowedNonexistentPaths = new Set(['public/images/', '/images/<ID>.jpg', '/images/{ID}.jpg']);
 
@@ -80,7 +81,10 @@ export function scanFilesForSecrets(targetPaths, errors) {
         if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.git') continue;
         scanFilesForSecrets([path.join(targetPath, entry.name)], errors);
       }
-    } else if (/\.(ts|tsx|js|jsx|mjs|gs|sh|json|md|html|yml|yaml)$/.test(targetPath)) {
+    } else if (
+      /\.(ts|tsx|js|jsx|mjs|gs|sh|json|md|html|yml|yaml)$/.test(targetPath) ||
+      /^\.env(?:\..+)?$/.test(path.basename(targetPath))
+    ) {
       const content = fs.readFileSync(targetPath, 'utf-8');
       const relPath = path.relative(projectRoot, targetPath);
 
@@ -93,8 +97,20 @@ export function scanFilesForSecrets(targetPaths, errors) {
       if (realGoogleOAuthClientSecretRegex.test(content)) {
         errors.push(`[Secret Guard] Forbidden Google OAuth Client Secret (GOCSPX-...) found in ${relPath}. OAuth credentials must never be committed to repository.`);
       }
+      if (realGoogleApiKeyRegex.test(content)) {
+        errors.push(`[Secret Guard] Forbidden Google API key (AIza...) found in ${relPath}. API keys must be stored in Cloudflare Pages Secret, not committed to repository.`);
+      }
     }
   }
+}
+
+export function collectRootEnvFiles(projectRootDir = projectRoot) {
+  if (!fs.existsSync(projectRootDir)) return [];
+  return fs
+    .readdirSync(projectRootDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /^\.env(?:\..+)?$/.test(entry.name))
+    .map((entry) => path.join(projectRootDir, entry.name))
+    .sort();
 }
 
 export function validateDocLinksAndPaths(docPath, content, projectRootDir) {
@@ -308,6 +324,7 @@ export function runValidation() {
     path.join(projectRoot, 'scripts'),
     path.join(projectRoot, 'docs'),
     path.join(projectRoot, 'site'),
+    ...collectRootEnvFiles(projectRoot),
     path.join(projectRoot, 'README.md'),
     path.join(projectRoot, 'AGENTS.md'),
   ], errors);

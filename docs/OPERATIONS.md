@@ -18,10 +18,12 @@ flowchart TD
         CFA["Cloudflare Access (Zero Trust)<br/>アプリ: smart-closet-production<br/>認証: Google OAuth 2.0<br/>セッション: 1か月"]
         Pages["Cloudflare Pages (smart-closet)<br/>URL: smart-closet-djw.pages.dev"]
         Func["Pages Functions (/api/bootstrap-config)<br/>※Production Secret (URL/合言葉/許可メール/Access検証設定) 保持<br/>※Access JWT (RS256) 暗号検証実施"]
+        GeminiFunc["Pages Functions (/api/gemini・PR 2 予定)<br/>※Production Secret (GEMINI_API_KEY / GEMINI_MODEL)<br/>※Free Tier 専用・グラウンディング無効固定"]
     end
 
     subgraph GoogleCloud["Google Cloud / Google Workspace"]
         OAuth["Google Cloud OAuth 2.0<br/>プロジェクト: cloudflare-access"]
+        GeminiAPI["Google Gemini API (Free Tier・PR 2 予定)<br/>※Cloud Billing 未紐付けプロジェクト"]
         GAS["Google Apps Script Web App<br/>(gas/Code.gs)<br/>認証: Fail-Closed validateToken"]
         Sheet[("Google スプレッドシート<br/>・wear_history<br/>・wife_ng<br/>・analytics<br/>・meta_config (正本)")]
         Drive[("Google ドライブ (非公開)<br/>写真フォルダ: SmartCloset_Photos<br/>{ID}.jpg")]
@@ -33,6 +35,8 @@ flowchart TD
     Pages --> PWA
     PWA -.->|初回未設定時: GET /api/bootstrap-config| Func
     Func -.->|URL & 合言葉を配布 (no-store)| PWA
+    PWA -.->|任意明示実行時 (PR 3〜4 予定): POST /api/gemini| GeminiFunc
+    GeminiFunc -.->|x-goog-api-key ヘッダー| GeminiAPI
     PWA <-->|バックグラウンド同期 (Push/Pull)| GAS
     GAS <--> Sheet
     GAS <--> Drive
@@ -76,7 +80,10 @@ flowchart TD
   - `ALLOWED_EMAILS`: `tahosook@gmail.com` (Encrypted)
   - `CF_ACCESS_TEAM_DOMAIN`: `https://smart-closet-djw-pages.cloudflareaccess.com` (Encrypted / Plaintext) — Access JWT の `iss` 検証および JWKS（`/cdn-cgi/access/certs`）取得元
   - `CF_ACCESS_AUD`: `smart-closet-production` の Application Audience (AUD) Tag (Encrypted) — Access JWT の `aud` 検証用
-  - *※ Preview 環境ではこれらが未登録のため `/api/bootstrap-config` が 404 となり、安全に手入力モードへフォールバックします。また、Production でも 5 つすべてが揃わない場合は Fail-Closed で 404 を返します。*
+  - **（PR 2 導入予定・[docs/GEMINI_API_DESIGN.md](./GEMINI_API_DESIGN.md) 参照）Gemini API プロキシ用 Secret（Production のみ・Preview 未登録維持）:**
+    - `GEMINI_API_KEY`: Google AI Studio（**Cloud Billing 未紐付けの Free Tier 専用プロジェクト**）発行の API キー (Encrypted)
+    - `GEMINI_MODEL`: 使用する無料枠モデル ID（Plaintext / Encrypted）
+  - *※ Preview 環境ではこれらが未登録のため `/api/bootstrap-config` および `/api/gemini`（予定）は 404 となり、安全に手入力／コピー方式モードへフォールバックします。また、Production でも必須環境変数が揃わない場合は Fail-Closed で 404 を返します。*
 
 ### 3.2 Cloudflare Zero Trust (Access)
 - **プラン:** Free プラン（支払い方法として Google Pay 登録済み、現時点で課金なし）
@@ -116,7 +123,7 @@ flowchart TD
 | 検証タイミング（いつ） | 対象コンポーネント | 確認・実施する具体的内容（何を） | 異常時の対応 |
 | :--- | :--- | :--- | :--- |
 | **月次（毎月1日頃：Access セッション 1か月の満了に伴う再ログイン時）** | **Cloudflare Access & Google OAuth** | 1. Pixel 9a / Mac mini で Access のセッション期限切れ後に Google ログイン画面へ正常にリダイレクトされ、再認証が通過するか確認。<br/>2. Google Cloud Console (`cloudflare-access`) の OAuth 同意画面ステータス（「In Production」）が維持されているか確認。 | OAuth エラー時は Google Cloud Console の Credentials / Redirect URI と Zero Trust > Settings > Authentication > Login methods (`Google`) の Client ID / Secret を再照合。 |
-| **四半期ごと（1月・4月・7月・10月の月初）および設定変更時** | **Cloudflare Pages Secrets & スプレッドシート `meta_config` の整合** | 1. Cloudflare Pages (`smart-closet`) の Production Secret（`GAS_WEB_APP_URL`, `GAS_SECRET_TOKEN`, `ALLOWED_EMAILS`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`）が登録・暗号化維持されており、Preview 環境には未登録のままであることを確認。<br/>2. スプレッドシート `meta_config` シートの `secretToken`・`imageFolderId` が意図した正本値と一致しているか確認。<br/>3. クラウド同期モーダルの「☁️ クラウドから設定を自動取得」を実行し、`/api/bootstrap-config` から正常に設定が配布され「今すぐ同期」が成功するか確認。 | 不一致がある場合は §4.1 の手順に従って `meta_config` と Pages Production Secret を揃え、Pages の「Retry deployment」を実行。 |
+| **四半期ごと（1月・4月・7月・10月の月初）および設定変更時** | **Cloudflare Pages Secrets & スプレッドシート `meta_config` の整合** | 1. Cloudflare Pages (`smart-closet`) の Production Secret（`GAS_WEB_APP_URL`, `GAS_SECRET_TOKEN`, `ALLOWED_EMAILS`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`、および PR 2 導入後の `GEMINI_API_KEY` / `GEMINI_MODEL`）が登録・暗号化維持されており、Preview 環境には未登録のままであることを確認。<br/>2. スプレッドシート `meta_config` シートの `secretToken`・`imageFolderId` が意図した正本値と一致しているか確認。<br/>3. クラウド同期モーダルの「☁️ クラウドから設定を自動取得」を実行し、`/api/bootstrap-config` から正常に設定が配布され「今すぐ同期」が成功するか確認。<br/>4. （PR 2 導入後）Google AI Studio で `GEMINI_API_KEY` のプロジェクトに Cloud Billing が未紐付けのまま維持されていることを確認（年 1 回・10 月の定期棚卸し時にキーローテーションも実施）。 | 不一致がある場合は §4.1（または §4.6）の手順に従って正本値を揃え、Pages の「Retry deployment」を実行。 |
 | **半年ごと（4月・10月の衣替え・全体見直し時）** | **Access ポリシー & GitHub 連携権限** | 1. Cloudflare Zero Trust > Access > Applications (`smart-closet-production`) の Include ルールが許可メールアドレスのみに限定されているか確認。<br/>2. GitHub App `Cloudflare Workers and Pages` の認可対象リポジトリが `tahosook/smart-closet` のみに限定されているか確認。 | 意図しないアカウントやリポジトリが含まれている場合は即座に削除し、§4.1 の合言葉ローテーションを実施。 |
 
 ### 3.6 依存関係の自動更新（Dependabot）と GitHub セキュリティ設定
@@ -296,6 +303,20 @@ flowchart TD
 
 ---
 
+### 4.6 `GEMINI_API_KEY` の管理・ローテーション・緊急停止手順（PR 2 導入後に適用）
+`GEMINI_API_KEY` はブラウザ・`localStorage`・`IndexedDB`・GAS・スプレッドシート・バックアップ JSON・Git のいずれにも保持せず、Cloudflare Pages の Production Secret のみで管理する（設計正本: [docs/GEMINI_API_DESIGN.md](./GEMINI_API_DESIGN.md)）。
+
+1. **定期ローテーション（年 1 回：毎年 10 月のインフラ棚卸し時）および漏洩疑い時:**
+   - Google AI Studio（**Cloud Billing 未紐付けの Free Tier 専用プロジェクト**）で旧キーを無効化（漏洩疑い時は即時）し、新キーを発行する。
+   - Cloudflare Dashboard > Workers & Pages > `smart-closet` > Settings > Variables and Secrets で Production の `GEMINI_API_KEY` を更新して保存する（Preview 環境には登録しない）。
+   - **Deployments** タブから最新デプロイの **「Retry deployment」** を実行すると、全端末（Pixel 9a / Mac mini）で手入力不要のまま新キーへ切り替わる。
+   - 漏洩疑いが Git 誤コミット起因の場合は `npm run validate-data`（Secret Guard の `AIza...` 検出）および Git 履歴を確認する。
+2. **緊急停止・ゼロダウンタイム撤退（無料枠大幅縮小・モデル廃止・障害多発時）:**
+   - Cloudflare Pages Production の `GEMINI_API_KEY` を削除し、**「Retry deployment」** を実行する。
+   - `/api/gemini` は即座に Fail-Closed（404）を返し、コード変更なしで全端末が安全にコピー方式フォールバックへ切り替わる。
+
+---
+
 ## 5. 検証レイヤーと実機確認チェックリスト（正本）
 
 日常の PR ごとに人間が毎回実機（Pixel 9a / Mac mini）で定型確認を行う運用をやめ、**人間の関与を「例外・リリース時・主観（感触）の判断」へ寄せる**ための単一の正本（Single Source of Truth）である。PR テンプレート（[.github/pull_request_template.md](../.github/pull_request_template.md)）の P5 欄は本章を参照して判断・記入する。
@@ -320,7 +341,7 @@ flowchart TD
 | トリガー（変更対象・内容） | 確認端末 | 実施する確認内容 |
 | :--- | :--- | :--- |
 | **1. `gas/Code.gs` の変更** | 本番確認（`curl` ＋ Pixel 9a または Mac mini） | §4.3 準拠（既存デプロイのバージョン更新、トークンなし GET の Fail-Closed エラー JSON 確認、実機「今すぐ同期」成功確認） |
-| **2. Cloudflare Access / PWA 更新・配信基盤の変更**<br/>（`functions/api/bootstrap-config.ts`, `public/_headers`, `vite.config.ts` の PWA/Workbox 設定, `src/utils/pwaUpdate.ts`, `src/utils/pwaUpdateScheduler.ts`） | Pixel 9a または Mac mini | Access 認証通過、`/api/bootstrap-config` からの設定自動取得、PWA 更新検出・リロード、`/api/`・`/cdn-cgi/` 非横取りの確認 |
+| **2. Cloudflare Access / PWA 更新・配信基盤の変更**<br/>（`functions/api/bootstrap-config.ts`, Pages Functions の `/api/gemini`［PR 2 新設予定］および共通 JWT 検証ヘルパー［PR 2 抽出予定］, `public/_headers`, `vite.config.ts` の PWA/Workbox 設定, `src/utils/pwaUpdate.ts`, `src/utils/pwaUpdateScheduler.ts`） | Pixel 9a または Mac mini | Access 認証通過、`/api/bootstrap-config` からの設定自動取得、`/api/gemini` の本番疎通・Preview 環境での 404（Fail-Closed）確認、PWA 更新検出・リロード、`/api/`・`/cdn-cgi/` 非横取りの確認 |
 | **3. OS・ブラウザ固有機能の変更**<br/>（カメラ撮影・ファイル選択・クリップボードコピー・IndexedDB 写真保存・Geolocation 現在地取得） | Pixel 9a（必要に応じて Mac mini） | 該当する 1 操作のみ実機で動作・権限ダイアログ・再試行挙動を確認 |
 | **4. 画面骨格・ナビゲーション・片手操作導線の大幅変更** | Pixel 9a ＆ Mac mini | 親指リーチ、スクロール干渉、2ペイン・相性表の視認性を実機で確認 |
 
