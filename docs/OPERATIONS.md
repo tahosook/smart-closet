@@ -125,11 +125,8 @@ flowchart TD
 - **対象・スケジュール・PR 上限:**
   - `npm`: 週次（月曜 08:00 `Asia/Tokyo`）、`open-pull-requests-limit: 3`。
   - `github-actions`: 週次（月曜 08:15 `Asia/Tokyo`）、`open-pull-requests-limit: 3`（グループ化せず個別 PR）。
-- **npm グループ化方針（`minor` / `patch` のみグループ化、`major` は個別 PR）:**
-  - `react`: `react`, `react-dom`, `@types/react`, `@types/react-dom`
-  - `build-and-styling`: `vite`, `@vitejs/plugin-react`, `vite-plugin-pwa`, `tailwindcss`, `@tailwindcss/vite`
-  - `dev-tooling`: `typescript`, `@playwright/test`, `@google/clasp`
-  - `ui-icons`: `lucide-react`
+- **npm グループ化方針（`minor` / `patch` のみ単一グループ化、`major` は個別 PR）:**
+  - `npm-minor-and-patch`: `patterns: ["*"]`（全 npm 依存パッケージの `minor` / `patch` 更新を 1 つの PR に集約）
 - **不変条件（絶対制約）:**
   - 既存の検証（`check` の `npm run check` および `ui-verify` の Playwright 実ビルド検証・証跡生成）は Dependabot PR でも一切スキップ・緩和しない。
   - **自動マージ禁止:** `allow_auto_merge: false` を維持し、auto-merge ワークフローは追加しない。すべての更新 PR は CI 通過後に人間が差分を確認して手動マージする。
